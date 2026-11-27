@@ -1,0 +1,15 @@
+# 비밀값 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# 실행 결과물
+output/
+*.csv
