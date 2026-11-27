@@ -3,25 +3,78 @@
 사용 예)
   python main.py --ping                 # 1페이지만 불러 연결 확인
   python main.py --inspect              # 날짜 필드 값 확인 (만료일 기준 필드 고르기)
-  python main.py                        # 전체 조회 → 만료 임박 순 출력
-  python main.py --code ABC123          # 특정 업소 코드만
-  python main.py --csv output/result.csv
+  python main.py                        # 랜덤 3개 업소: 이름/승인일/만료일/코드 (기본)
+  python main.py -n 5                   # 랜덤 5개
+  python main.py --all                  # 전체 조회 → 만료 임박 순 출력
+  python main.py --all --code ABC123    # 특정 업소 코드만
+  python main.py --all --csv output/result.csv
   python main.py --from-file tests/sample_response.json   # 오프라인 테스트
 """
 import argparse
 import csv
 import os
+import random
 import sys
 
 from api_client import ApiError, fetch_all, fetch_page, load_from_file
 from config import load_config
-from expiry import evaluate, parse_date
+from expiry import add_years, evaluate, parse_date
 
 # 응답 필드 중 날짜로 보이는 것들
 DATE_FIELDS = [
     "FCLT_RTRCN_DT", "CERT_INST_CERT_DT", "CERT_INST_EXPRN_DT", "DSCTN_DT",
     "FOOD_SLDT_BGNG_DT", "FOOD_SLDT_END_DT", "MARN_BGNG_DT",
 ]
+
+
+# 승인일(첫 시작일) 후보 필드 - EXPIRY_BASE_FIELD 가 비어 있으면 이 순서로 값이 있는 첫 필드를 씀
+APPROVAL_FIELD_CANDIDATES = ["FOOD_SLDT_BGNG_DT", "MARN_BGNG_DT", "CERT_INST_CERT_DT"]
+
+
+def find_approval_date(item, preferred=""):
+    fields = [preferred] if preferred else APPROVAL_FIELD_CANDIDATES
+    for f in fields:
+        d = parse_date(item.get(f))
+        if d:
+            return d, f
+    return None, None
+
+
+def pick_random_items(args, cfg, n):
+    """폐업하지 않은 업소 n개를 랜덤으로 뽑는다. 전체를 받지 않고 랜덤 위치만 1건씩 조회."""
+    if args.from_file:
+        pool = [it for it in load_from_file(args.from_file) if str(it.get("DSCTN_YN", "")).upper() != "Y"]
+        return random.sample(pool, min(n, len(pool)))
+    require_settings(cfg)
+    _, total = fetch_page(cfg.api_url, cfg.service_key, 1, 1)
+    picked, seen = [], set()
+    for _ in range(n * 5):  # 폐업 업소에 걸리면 다시 뽑기
+        if len(picked) >= n or len(seen) >= total:
+            break
+        idx = random.randint(1, total)
+        if idx in seen:
+            continue
+        seen.add(idx)
+        items, _ = fetch_page(cfg.api_url, cfg.service_key, idx, 1)
+        if items and str(items[0].get("DSCTN_YN", "")).upper() != "Y":
+            picked.append(items[0])
+    return picked
+
+
+def cmd_random(args, cfg):
+    items = pick_random_items(args, cfg, args.n)
+    if not items:
+        print("가져온 업소가 없습니다.")
+        return
+    for it in items:
+        approved, field = find_approval_date(it, cfg.expiry_base_field)
+        expiry = add_years(approved, cfg.renewal_years) if approved else None
+        print("[")
+        print(f"해외제조업소명: {it.get('OCTR_MNFT_BSSH_NM') or '-'}")
+        print(f"해외제조업소 승인일(첫 시작일): {approved or '정보 없음'}" + (f"  ({field})" if field else ""))
+        print(f"해외제조업소 만료일(승인일+{cfg.renewal_years}년): {expiry or '계산 불가'}")
+        print(f"해외제조업소코드: {it.get('OCTR_MNFT_BSSH_CD') or '-'}")
+        print("]")
 
 
 def require_settings(cfg):
@@ -101,6 +154,8 @@ def main():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--ping", action="store_true", help="1페이지만 불러 연결 확인")
     g.add_argument("--inspect", action="store_true", help="날짜 필드 값 확인")
+    g.add_argument("--all", action="store_true", help="전체 조회 후 만료 임박 순 출력")
+    p.add_argument("-n", type=int, default=3, help="랜덤으로 보여줄 업소 수 (기본 3)")
     p.add_argument("--code", help="특정 해외제조업소 코드만 보기")
     p.add_argument("--csv", help="결과를 CSV로 저장할 경로")
     p.add_argument("--from-file", help="API 대신 저장된 응답 JSON 파일 사용")
@@ -111,8 +166,10 @@ def main():
             cmd_ping(args, cfg)
         elif args.inspect:
             cmd_inspect(args, cfg)
-        else:
+        elif args.all or args.code or args.csv:
             cmd_run(args, cfg)
+        else:
+            cmd_random(args, cfg)
     except ApiError as e:
         sys.exit(f"[API 오류] {e}")
 

@@ -16,11 +16,13 @@ cp .env.example .env   # DATA_GO_KR_SERVICE_KEY 에 인증키(디코딩 키) 입
 
 ## 사용
 ```bash
+python main.py               # 랜덤 3개 업소: 이름 / 승인일 / 만료일(+2년) / 코드
+python main.py -n 5          # 랜덤 5개
 python main.py --ping        # 연결 확인 (샘플 3건)
 python main.py --inspect     # 날짜 필드 확인 → EXPIRY_BASE_FIELD 결정
-python main.py               # 전체 조회, 만료 임박 순 출력
-python main.py --code 업소코드
-python main.py --csv output/result.csv
+python main.py --all         # 전체 조회, 만료 임박 순 출력
+python main.py --all --code 업소코드
+python main.py --all --csv output/result.csv
 python main.py --from-file tests/sample_response.json   # 키 없이 오프라인 테스트
 pytest -q
 ```
@@ -37,3 +39,6 @@ pytest -q
 
 응답에 "등록일/갱신일"이라고 명확한 필드가 없어, 2년 계산 기준 필드는 `.env`의
 `EXPIRY_BASE_FIELD`로 지정합니다. `--inspect`로 실제 값을 보고 정하세요.
+
+승인일은 `EXPIRY_BASE_FIELD`가 비어 있으면 `FOOD_SLDT_BGNG_DT` → `MARN_BGNG_DT` → `CERT_INST_CERT_DT`
+순서로 값이 있는 첫 필드를 쓰고, 어떤 필드를 썼는지 괄호로 표시합니다.
