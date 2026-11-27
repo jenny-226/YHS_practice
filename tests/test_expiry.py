@@ -43,11 +43,16 @@ def test_evaluate_without_base_field():
 
 
 def test_normalize_single_item_dict():
-    assert normalize_items({"items": {"item": {"a": 1}}}) == [{"a": 1}]
+    assert normalize_items({"items": {"item": {"a": 1}}}) == [{"A": 1}]
     assert normalize_items({"items": ""}) == []
-    assert normalize_items({"items": {"item": [{"a": 1}, {"a": 2}]}}) == [{"a": 1}, {"a": 2}]
+    assert normalize_items({"items": {"item": [{"a": 1}, {"a": 2}]}}) == [{"A": 1}, {"A": 2}]
 
 
 def test_parse_response_error():
     with pytest.raises(ApiError):
         parse_response({"header": {"resultCode": "30", "resultMsg": "SERVICE KEY IS NOT REGISTERED"}})
+
+
+def test_normalize_mfds_wrapped_list():
+    body = {"items": [{"item": {"OCTR_MNFT_BSSH_CD": "A1"}}, {"item": {"octr_mnft_bssh_nm": "B"}}]}
+    assert normalize_items(body) == [{"OCTR_MNFT_BSSH_CD": "A1"}, {"OCTR_MNFT_BSSH_NM": "B"}]

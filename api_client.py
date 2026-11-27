@@ -11,17 +11,30 @@ class ApiError(RuntimeError):
     pass
 
 
+def _unwrap(entry):
+    """{"item": {...}} 처럼 한 겹 더 감싼 경우 벗기고, 필드명은 대문자로 통일."""
+    if isinstance(entry, dict) and set(entry) == {"item"} and isinstance(entry["item"], dict):
+        entry = entry["item"]
+    if not isinstance(entry, dict):
+        return None
+    return {str(k).upper(): v for k, v in entry.items()}
+
+
 def normalize_items(body: dict) -> list[dict]:
-    """items.item 이 dict(1건) / list(여러 건) / 빈 문자열(0건) 어느 쪽이든 list로 맞춘다."""
+    """items 가 아래 어떤 모양이든 업소 dict 의 list 로 맞춘다.
+    - {"item": {...}}            (1건)
+    - {"item": [{...}, ...]}     (여러 건)
+    - [{"item": {...}}, ...]     (식약처 API에서 흔한 모양)
+    - [{...}, ...] / "" / None
+    """
     items = body.get("items")
     if not items:
         return []
-    if isinstance(items, list):
-        return items
-    item = items.get("item", [])
-    if isinstance(item, dict):
-        return [item]
-    return list(item or [])
+    if isinstance(items, dict):
+        items = items.get("item", [])
+        if isinstance(items, dict):
+            items = [items]
+    return [x for x in (_unwrap(e) for e in (items or [])) if x]
 
 
 def parse_response(data: dict) -> tuple[list[dict], int]:

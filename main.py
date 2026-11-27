@@ -108,6 +108,14 @@ def cmd_ping(args, cfg):
         print(f"  - {it.get('OCTR_MNFT_BSSH_CD')} | {it.get('OCTR_MNFT_BSSH_NM')} | {it.get('NATN_NM')}")
 
 
+def cmd_raw(args, cfg):
+    import requests
+    require_settings(cfg)
+    resp = requests.get(cfg.api_url, params={"serviceKey": cfg.service_key, "pageNo": 1,
+                                             "numOfRows": 1, "type": "json"}, timeout=20)
+    print(resp.text[:3000])
+
+
 def cmd_inspect(args, cfg):
     items = get_items(args, cfg, max_pages=1)
     print(f"샘플 {min(5, len(items))}건의 날짜 필드 값 (총 {len(items)}건 중 값이 채워진 비율)\n")
@@ -154,6 +162,7 @@ def main():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--ping", action="store_true", help="1페이지만 불러 연결 확인")
     g.add_argument("--inspect", action="store_true", help="날짜 필드 값 확인")
+    g.add_argument("--raw", action="store_true", help="API 원본 응답 1건 출력 (구조 확인용)")
     g.add_argument("--all", action="store_true", help="전체 조회 후 만료 임박 순 출력")
     p.add_argument("-n", type=int, default=3, help="랜덤으로 보여줄 업소 수 (기본 3)")
     p.add_argument("--code", help="특정 해외제조업소 코드만 보기")
@@ -164,6 +173,8 @@ def main():
     try:
         if args.ping:
             cmd_ping(args, cfg)
+        elif args.raw:
+            cmd_raw(args, cfg)
         elif args.inspect:
             cmd_inspect(args, cfg)
         elif args.all or args.code or args.csv:
