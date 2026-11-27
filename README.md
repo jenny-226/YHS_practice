@@ -8,8 +8,11 @@
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # 인증키(디코딩 키)와 API_URL 입력
+cp .env.example .env   # DATA_GO_KR_SERVICE_KEY 에 인증키(디코딩 키) 입력
 ```
+
+엔드포인트: `https://apis.data.go.kr/1471000/IprtFoodOvseaMnftBsshInfoService02/getIprtFoodOvseaMnftBsshInfoInq02`
+(요청 파라미터: `serviceKey`, `pageNo`, `numOfRows`, `type=json`)
 
 ## 사용
 ```bash
