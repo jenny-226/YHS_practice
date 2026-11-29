@@ -269,9 +269,16 @@
         <button disabled title="프로토타입 범위 밖">6. 연결 설정</button>
       </nav>
       <div class="content" id="view"></div>
-      <div class="devtools" id="devtools" hidden>
-        <strong>시연 도구</strong> <span id="devInfo"></span>
+      <div class="devtools" id="devtools">
+        <strong>프로토타입 도구</strong> 백엔드 상태:
+        <select id="devState">
+          <option value="normal">정상</option>
+          <option value="slow">느린 응답(로딩 보기)</option>
+          <option value="partial">정밀검사 실적 응답만 실패</option>
+          <option value="backend_off">백엔드 꺼짐</option>
+        </select>
         <button class="btn sm" id="devReset">가상 데이터 처음으로</button>
+        <span class="muted" id="devInfo"></span>
       </div>
     </div>
   </div>
@@ -333,6 +340,7 @@ const api = {
   commitUpload: (id, rows) => request(`/uploads/${id}/commit`, { method: "POST", body: JSON.stringify({ rows }) }),
   cancelUpload: id => request(`/uploads/${id}/cancel`, { method: "POST" }),
   getRecentUploads: shipper => request(`/uploads${qs({ shipper_id: shipper, limit: 5 })}`),
+  setDemoMode: mode => request("/demo/mode", { method: "POST", body: JSON.stringify({ mode }) }),
   resetDemo: () => request("/demo/reset", { method: "POST" }),
 };
 
@@ -746,14 +754,21 @@ function route() {
 }
 document.querySelectorAll(".topnav [data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
 window.addEventListener("hashchange", route);
+// 백엔드 상태는 서버가 실제로 그렇게 응답하도록 바꾼다(느린 응답·정밀검사 실적만 실패·서버 꺼짐)
+$("devState").onchange = async e => {
+  const want = e.target.value;
+  try { await api.setDemoMode(want); route(); }
+  catch (err) { toast(err.message, true); e.target.value = "normal"; }
+};
 $("devReset").onclick = async () => {
-  try { await api.resetDemo(); reg.data = { factory: null, record: null }; route(); toast("가상 데이터를 처음 상태로 되돌렸습니다"); }
+  try { await api.resetDemo(); $("devState").value = "normal"; reg.data = { factory: null, record: null }; route(); toast("가상 데이터를 처음 상태로 되돌렸습니다"); }
   catch (e) { toast(e.message, true); }
 };
-// 서버 설정(기준일·라벨 기준)을 먼저 받고 그린다. 서버가 꺼져 있어도 화면은 그리고 각 영역에서 오류를 보인다
+// 서버 설정(기준일·라벨 기준·지금 백엔드 상태)을 먼저 받고 그린다. 서버가 꺼져 있어도 화면은 그리고 각 영역에서 오류를 보인다
 api.getConfig().then(c => {
   TODAY = c.today; Object.assign(CFG, c.criteria);
-  if (c.demo) { $("devtools").hidden = false; $("devInfo").textContent = `기준일 ${dot(c.today)} · 공휴일 ${c.holidays_applied ? "반영" : "미반영(주말만 제외)"}`; }
+  if (c.demo_mode) $("devState").value = c.demo_mode;
+  $("devInfo").textContent = `· 기준일 ${dot(c.today)} · 공휴일 ${c.holidays_applied ? "반영" : "미반영(주말만 제외)"}`;
 }).catch(() => {}).finally(route);
 </script>
 </body>

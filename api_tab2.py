@@ -1,5 +1,6 @@
 """탭 2 화면(web/registry_home.html)용 API — /registry/v2/..."""
 import os
+import time
 from datetime import date
 from typing import Literal
 
@@ -42,6 +43,28 @@ def get_user(x_user: str | None = Header(default=None)) -> str:
     return (x_user or os.getenv("REGISTRY_USER", "admin")).strip() or "admin"
 
 
+# ---- 시연용 응답 상태 (원래 화면의 '백엔드 상태' 선택과 같은 동작) ----
+#  normal 정상 · slow 느린 응답(1.5초) · partial 정밀검사 실적 응답만 실패 · backend_off 서버 꺼짐
+DEMO_MODES = ("normal", "slow", "partial", "backend_off")
+_demo = {"mode": "normal"}
+
+
+def demo_enabled() -> bool:
+    return os.getenv("REGISTRY_DEMO", "1") != "0"     # 끄려면 REGISTRY_DEMO=0
+
+
+def demo_wait() -> None:
+    if _demo["mode"] == "slow":
+        time.sleep(1.5)
+
+
+def demo_guard(kind: str) -> None:
+    if _demo["mode"] == "backend_off":
+        raise tab2.Tab2Error(503, "network", "서버에 연결할 수 없습니다 (localhost:8000)")
+    if _demo["mode"] == "partial" and kind == "record":
+        raise tab2.Tab2Error(500, "server", "500 Internal Server Error")
+
+
 def error_response(e: tab2.Tab2Error) -> JSONResponse:
     return JSONResponse(status_code=e.status, content={"error": {"code": e.code, "message": e.message}})
 
@@ -56,25 +79,28 @@ def _need_shipper(shipper_id: str) -> str:
 @router.get("/config")
 def get_config(cfg=Depends(get_cfg), today: date = Depends(get_today), holidays=Depends(get_holidays)):
     return {"today": today.isoformat(), "criteria": tab2.criteria(cfg), "alert_months": list(cfg.alert_months),
-            "holidays_applied": bool(holidays), "demo": os.getenv("REGISTRY_DEMO") == "1"}
+            "holidays_applied": bool(holidays), "demo": demo_enabled(), "demo_mode": _demo["mode"]}
 
 
 @router.get("/due")
 def get_due(kind: Kind, shipper_id: str = "", q: str = "", within: str | None = None,
             conn=Depends(get_conn), cfg=Depends(get_cfg), today: date = Depends(get_today),
             holidays=Depends(get_holidays)):
+    demo_wait(); demo_guard(kind)
     return tab2.due(conn, kind, _need_shipper(shipper_id), today, cfg, holidays, q=q, within=within)
 
 
 @router.get("/detail/{kind}/{id_}")
 def get_detail(kind: Kind, id_: str, conn=Depends(get_conn), cfg=Depends(get_cfg),
                today: date = Depends(get_today), holidays=Depends(get_holidays)):
+    demo_wait(); demo_guard(kind)
     return tab2.detail(conn, kind, id_, today, cfg, holidays)
 
 
 @router.get("/judge")
 def get_judge(kind: Kind, date: str = "", cfg=Depends(get_cfg), today=Depends(get_today),  # noqa: A002
               holidays=Depends(get_holidays)):
+    demo_wait()
     d = tab2._check_date(date or None, today)
     return tab2.judge(kind, d, today, cfg, holidays)
 
@@ -91,6 +117,7 @@ class UpdateIn(BaseModel):
 @router.post("/updates")
 def post_update(body: UpdateIn, conn=Depends(get_conn), cfg=Depends(get_cfg), today: date = Depends(get_today),
                 holidays=Depends(get_holidays), user: str = Depends(get_user)):
+    demo_wait(); demo_guard(body.kind)
     return tab2.update(conn, body.model_dump(), today, cfg, holidays, user)
 
 
@@ -105,6 +132,7 @@ class UploadIn(BaseModel):
 @router.post("/uploads")
 def post_upload(body: UploadIn, conn=Depends(get_conn), cfg=Depends(get_cfg), today: date = Depends(get_today),
                 holidays=Depends(get_holidays)):
+    demo_wait(); demo_guard(tab2.DOC_KIND[body.doc_kind])
     return tab2.upload(conn, body.doc_kind, _need_shipper(body.shipper_id), body.file_name, body.size,
                        body.content, today, cfg, holidays)
 
@@ -116,6 +144,10 @@ class CommitIn(BaseModel):
 @router.post("/uploads/{upload_id}/commit")
 def post_commit(upload_id: int, body: CommitIn, conn=Depends(get_conn), cfg=Depends(get_cfg),
                 today: date = Depends(get_today), holidays=Depends(get_holidays), user: str = Depends(get_user)):
+    demo_wait()
+    up = conn.execute("SELECT doc_kind FROM t2_uploads WHERE id = ?", (upload_id,)).fetchone()
+    if up:
+        demo_guard(tab2.DOC_KIND[up["doc_kind"]])
     return tab2.commit(conn, upload_id, body.rows, today, cfg, holidays, user)
 
 
@@ -126,12 +158,30 @@ def post_cancel(upload_id: int, conn=Depends(get_conn)):
 
 @router.get("/uploads")
 def get_uploads(shipper_id: str = "", limit: int = 5, conn=Depends(get_conn)):
+    demo_wait()
     return tab2.recent_uploads(conn, _need_shipper(shipper_id), max(1, min(limit, 50)))
+
+
+def _need_demo() -> None:
+    if not demo_enabled():
+        raise tab2.Tab2Error(403, "demo_off", "시연 도구가 꺼져 있습니다 (REGISTRY_DEMO=0)")
+
+
+class ModeIn(BaseModel):
+    mode: Literal["normal", "slow", "partial", "backend_off"]
+
+
+@router.post("/demo/mode")
+def post_demo_mode(body: ModeIn):
+    _need_demo()
+    _demo["mode"] = body.mode
+    return {"mode": body.mode}
 
 
 @router.post("/demo/reset")
 def post_demo_reset(conn=Depends(get_conn)):
-    if os.getenv("REGISTRY_DEMO") != "1":
-        raise tab2.Tab2Error(403, "demo_off", "시연 모드(REGISTRY_DEMO=1)에서만 되돌릴 수 있습니다")
+    """가상 데이터를 처음 상태로 되돌리고 응답 상태도 정상으로."""
+    _need_demo()
     tab2_demo.seed(conn)
-    return {"ok": True}
+    _demo["mode"] = "normal"
+    return {"ok": True, "mode": "normal"}

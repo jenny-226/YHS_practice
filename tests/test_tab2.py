@@ -46,7 +46,7 @@ def test_due_sections_match_prototype(client):
     assert [s["months"] for s in r["sections"]] == [3, 1]
     assert items(r, 3) == []
     assert items(r, 1) == [("CN00000005", "caution", 17), ("CN00000003", "need_check", None)]
-    assert r["total"] == 4 and r["criteria"]["urgent"] == 10
+    assert r["total"] == 2 and r["criteria"]["urgent"] == 10       # 목록에 든 건수 (원래 화면과 같음)
     r = client.get("/registry/v2/due", params={"kind": "record", "shipper_id": "A"}).json()
     assert items(r, 3) == [("202100112233", "caution", 23)]
     assert items(r, 1) == [("202200118745", "urgent", 9), ("202300445566", "need_check", None)]
@@ -119,9 +119,19 @@ def test_upload_commit_flow(client):
     assert again["error"]["code"] == "already_done"
 
 
-def test_upload_pdf_not_supported_and_bad_rows(client):
-    r = client.post("/registry/v2/uploads", json={"doc_kind": "import_decl", "shipper_id": "A", "file_name": "수입신고필증.pdf"})
-    assert r.json()["error"]["code"] == "unsupported_file"
+def test_upload_pdf_excel_return_virtual_candidates(client):
+    for doc, name, codes in (("import_decl", "수입신고필증.pdf", ["CN00000007", "CN00000003"]),
+                             ("import_decl", "수입신고서.xlsx", ["CN00000007", "CN00000003"]),
+                             ("test_report", "성적서.pdf", ["CN00000006", "CN00000007"])):
+        r = client.post("/registry/v2/uploads", json={"doc_kind": doc, "shipper_id": "A", "file_name": name, "size": 10}).json()
+        assert [x["code"] for x in r["rows"]] == codes
+    r = client.post("/registry/v2/uploads", json={"doc_kind": "import_decl", "shipper_id": "A", "file_name": "수입신고서.xlsx"}).json()
+    assert [x["priority"] for x in r["rows"]] == ["caution", "valid"]
+    r = client.post("/registry/v2/uploads", json={"doc_kind": "test_report", "shipper_id": "A", "file_name": "성적서.xlsx"})
+    assert r.json()["error"]["code"] == "unsupported_file"       # 검사성적서는 PDF·JSON 만
+
+
+def test_bad_json_rows(client):
     up = client.post("/registry/v2/uploads", json={"doc_kind": "test_report", "shipper_id": "A", "file_name": "t.json",
                                                    "content": '{"rows":[{"code":"CN00000006","no":""}]}'}).json()
     r = client.post(f"/registry/v2/uploads/{up['id']}/commit", json={"rows": up["rows"]}).json()
@@ -131,3 +141,25 @@ def test_upload_pdf_not_supported_and_bad_rows(client):
 def test_web_page_served():
     r = TestClient(api.app).get("/app/")
     assert r.status_code == 200 and "registry/v2" in r.text and "Backend." not in r.text
+
+
+def test_demo_modes_and_reset(client):
+    def due(kind):
+        return client.get("/registry/v2/due", params={"kind": kind, "shipper_id": "A"})
+    assert client.post("/registry/v2/demo/mode", json={"mode": "partial"}).json() == {"mode": "partial"}
+    assert due("factory").status_code == 200
+    r = due("record")
+    assert r.status_code == 500 and r.json()["error"]["code"] == "server"
+    client.post("/registry/v2/demo/mode", json={"mode": "backend_off"})
+    r = due("factory")
+    assert r.status_code == 503 and r.json()["error"]["message"].startswith("서버에 연결할 수 없습니다")
+    assert client.get("/registry/v2/judge", params={"kind": "factory", "date": "2026-11-29"}).status_code == 200  # 원래도 미리보기는 막지 않음
+    client.post("/registry/v2/updates", json={"kind": "factory", "id": "CN00000005", "date": "2026-11-29"})  # 꺼짐 → 저장 안 됨
+    r = client.post("/registry/v2/demo/reset").json()
+    assert r["mode"] == "normal" and due("factory").status_code == 200
+    assert client.get("/registry/v2/config").json()["demo_mode"] == "normal"
+
+
+def test_demo_off(client, monkeypatch):
+    monkeypatch.setenv("REGISTRY_DEMO", "0")
+    assert client.post("/registry/v2/demo/reset").json()["error"]["code"] == "demo_off"

@@ -93,15 +93,15 @@ cd frontend && npm install && npm run dev  # http://localhost:3000
 - 구간: `expiry.notice_stage` (마감 1개월 전~마감일 = 1개월 이하, 3개월 전~1개월 전 전날 = 3개월 전). 만료·3개월 밖은 목록에서 빠짐
 - 라벨: 남은 영업일(주말·공휴일 제외). 업소코드 긴급 ≤10·주의 ≤20, 실적 긴급 ≤15·주의 ≤30 (`FACTORY_URGENT_BD` 등 환경 변수로 변경)
 - 화주별 업소·실적, 갱신·검사 기록, 코드 변경, 올린 서류는 `data/registry.db`에 모두 쌓입니다(지우지 않음)
-- 서류 올리기는 지금 **판독 JSON**만 읽습니다(`samples/import_decl_A.json`, `samples/test_report_A.json`). PDF·엑셀 판독은 아직 없습니다
+- 서류 올리기: **판독 JSON**은 내용을 읽습니다(`samples/import_decl_A.json`, `samples/test_report_A.json`). **PDF·엑셀**은 실제 판독이 아직 없어 원래 화면과 같은 가상 판독 결과(후보 2건)를 돌려줍니다
 
 ### 실행
 ```bash
 pip install -r requirements.txt
 python tab2_demo.py      # 가상 화주(A사·B사)·가상 업소 6곳·실적 6건
-REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt REGISTRY_DEMO=1 uvicorn api:app --port 8000
+REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
 ```
-브라우저에서 `http://localhost:8000/app/`. `REGISTRY_DEMO=1`이면 화면 아래에 [가상 데이터 처음으로]가 생깁니다.
+브라우저에서 `http://localhost:8000/app/`. 화면 아래 **프로토타입 도구**의 백엔드 상태(정상·느린 응답·정밀검사 실적 응답만 실패·백엔드 꺼짐)는 서버가 실제로 그렇게 응답하게 바꾸고, [가상 데이터 처음으로]는 가상 데이터와 상태를 처음으로 되돌립니다. 실제 데이터로 쓸 때는 `REGISTRY_DEMO=0`으로 이 도구를 끕니다.
 `REGISTRY_TODAY`를 빼면 실제 오늘, `REGISTRY_HOLIDAYS_FILE`을 빼면 주말만 빼고 영업일을 셉니다.
 
 | 메서드·경로 (`/registry/v2`) | 용도 |
@@ -112,4 +112,5 @@ REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt REGISTR
 | `GET /judge?kind=&date=` | 날짜를 넣으면 마감일·남은 영업일·라벨 미리보기 |
 | `POST /updates` | 해외제조업소 갱신 기록 `{kind:"factory", id, date, new_code?, note?}` / 재검사(새 실적) `{kind:"record", id, date, new_code, icode, note?}` |
 | `POST /uploads` · `POST /uploads/{id}/commit` · `POST /uploads/{id}/cancel` · `GET /uploads?shipper_id=` | 서류 올리기 → 등록 후보 → 등록 / 취소, 최근 올린 파일 |
-| `POST /demo/reset` | 가상 데이터 처음으로 (`REGISTRY_DEMO=1`일 때만) |
+| `POST /demo/mode` `{mode}` | 백엔드 상태 바꾸기 `normal`·`slow`·`partial`·`backend_off` (`REGISTRY_DEMO=0`이면 꺼짐) |
+| `POST /demo/reset` | 가상 데이터·상태 처음으로 (`REGISTRY_DEMO=0`이면 꺼짐) |

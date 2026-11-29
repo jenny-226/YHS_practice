@@ -217,7 +217,8 @@ def due(conn, kind: str, shipper: str, today: date, cfg, holidays, q: str = "", 
     months = list(cfg.alert_months)            # 큰 값부터 [3, 1]
     nearest = min(months)
     key = q.strip().lower()
-    items = [it for it in mine if it["window"] and _match(it, key)
+    mine = [it for it in mine if it["window"]]  # 만료·3개월 밖은 빠짐 (total 도 이 건수)
+    items = [it for it in mine if _match(it, key)
              and (within != "1m" or (it["window"] == nearest and it["due_date"]))]
     items.sort(key=lambda it: (0 if it["due_date"] else 1,
                                it["bd_left"] if it["bd_left"] is not None else 10**9, it["code"]))
@@ -331,14 +332,36 @@ def update(conn, inp: dict, today: date, cfg, holidays, user: str | None) -> dic
 
 
 DOC_KIND = {"import_decl": "factory", "test_report": "record"}
+ACCEPT = {"import_decl": (".pdf", ".xlsx", ".xls", ".json"), "test_report": (".pdf", ".json")}
+
+# PDF·엑셀 판독은 아직 없으므로, 원래 화면(프로토타입)과 같은 가상 판독 결과를 등록 후보로 돌려준다.
+VIRTUAL_ROWS = {
+    "import_decl": [
+        {"code": "CN00000007", "name": "VIRTUAL STEEL WORKS", "country": "중국", "product": "전기밥솥(M7)",
+         "material": "금속제(불소수지도장)", "check": "정밀", "date": "2024-12-15"},
+        {"code": "CN00000003", "name": "VIRTUAL PARTS CO.", "product": "내솥(M3)", "material": "스테인리스",
+         "check": "서류", "date": "2025-02-10"},
+    ],
+    "test_report": [
+        {"no": "202600123456", "icode": "INS-2026-0931", "code": "CN00000006", "name": "VIRTUAL SILICONE WORKS",
+         "product": "밥솥 뚜껑(M3)", "samples": [{"material": "폴리프로필렌", "part": "뚜껑", "color": "백색"}],
+         "applied": "2026-10-02", "date": "2026-11-20"},
+        {"no": "202600133377", "icode": "INS-2026-0977", "code": "CN00000007", "name": "VIRTUAL STEEL WORKS",
+         "product": "전기밥솥(M7)", "samples": [{"material": "스테인리스", "part": "내솥", "color": "은색"}],
+         "applied": "2026-11-03", "date": ""},
+    ],
+}
 
 
 def parse_upload(doc_kind: str, file_name: str, content: str | None) -> list[dict]:
-    """판독 결과 = 등록 후보. 지금은 판독 JSON 만 읽는다({"rows": [...]} 또는 [...]).
-    PDF·엑셀 판독은 백엔드에 아직 없다."""
+    """판독 결과 = 등록 후보.
+    - 판독 JSON({"rows": [...]} 또는 [...]) 은 그 내용을 읽는다.
+    - PDF·엑셀은 실제 판독이 아직 없어 원래 화면과 같은 가상 판독 결과(VIRTUAL_ROWS)를 돌려준다."""
     ext = os.path.splitext(file_name)[1].lower()
+    if ext not in ACCEPT[doc_kind]:
+        raise Tab2Error(422, "unsupported_file", f"받을 수 없는 파일 형식입니다 ({file_name})")
     if ext != ".json" or content is None:
-        raise Tab2Error(422, "unsupported_file", "PDF·엑셀 판독은 아직 백엔드에 없습니다 — 판독 JSON(.json)을 올리세요")
+        return json.loads(json.dumps(VIRTUAL_ROWS[doc_kind]))     # 깊은 복사
     try:
         data = json.loads(content)
     except json.JSONDecodeError as e:
