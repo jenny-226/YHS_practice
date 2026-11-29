@@ -163,3 +163,40 @@ def test_demo_modes_and_reset(client):
 def test_demo_off(client, monkeypatch):
     monkeypatch.setenv("REGISTRY_DEMO", "0")
     assert client.post("/registry/v2/demo/reset").json()["error"]["code"] == "demo_off"
+
+
+def test_window_month_end_boundary():
+    """'1개월 이하' = 만료일 ≤ 오늘 + 1개월(말일 보정). 오늘 2/28 이면 3/28 까지만 1개월 이하."""
+    t = date(2027, 2, 28)
+    assert tab2.window_of(date(2027, 3, 28), t, (3, 1)) == 1
+    assert tab2.window_of(date(2027, 3, 29), t, (3, 1)) == 3
+    assert tab2.window_of(date(2027, 5, 28), t, (3, 1)) == 3
+    assert tab2.window_of(date(2027, 5, 29), t, (3, 1)) is None
+    assert tab2.window_of(date(2027, 2, 27), t, (3, 1)) is None          # 만료
+    assert tab2.window_of(date(2026, 12, 31), date(2026, 11, 30), (3, 1)) == 3   # 11/30 + 1개월 = 12/30
+
+
+def test_judge_upload_dates_exact():
+    """서류 날짜 → 마감일(+2년/+5년)·남은 날·남은 영업일이 정확한지 (빈 DB 에서 올리는 흐름)."""
+    j = tab2.judge("factory", "2024-12-20", TODAY, CFG, set())
+    assert (j["due_date"], j["days_left"], j["bd_left"], j["priority"], j["window"]) == ("2026-12-20", 21, 15, "caution", 1)
+    j = tab2.judge("record", "2021-12-31", TODAY, CFG, set())
+    assert (j["due_date"], j["days_left"], j["bd_left"], j["window"]) == ("2026-12-31", 32, 24, 3)
+    j = tab2.judge("record", "2021-12-31", TODAY, CFG, {date(2026, 12, 25)})
+    assert j["bd_left"] == 23                                             # 공휴일 하루 빠짐
+    j = tab2.judge("factory", "2024-02-29", TODAY, CFG, set())
+    assert j["due_date"] == "2026-02-28" and j["priority"] == "expired" and j["window"] is None
+    j = tab2.judge("factory", "2024-11-29", TODAY, CFG, set())
+    assert (j["due_date"], j["days_left"], j["bd_left"], j["priority"]) == ("2026-11-29", 0, 0, "urgent")
+
+
+def test_real_use_never_returns_virtual_candidates(client, monkeypatch):
+    """REGISTRY_DEMO=0(실제 사용)이면 PDF·엑셀에 가상 후보를 만들지 않는다. 판독 JSON 은 그대로 읽는다."""
+    monkeypatch.setenv("REGISTRY_DEMO", "0")
+    for doc, name in (("import_decl", "수입신고필증.pdf"), ("import_decl", "수입신고서.xlsx"), ("test_report", "성적서.pdf")):
+        r = client.post("/registry/v2/uploads", json={"doc_kind": doc, "shipper_id": "A", "file_name": name})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "parse_not_supported"
+    content = '{"rows":[{"code":"CN11110001","name":"T","date":"2024-12-20"}]}'
+    r = client.post("/registry/v2/uploads", json={"doc_kind": "import_decl", "shipper_id": "A", "file_name": "수입신고서.json",
+                                                  "content": content}).json()
+    assert [(x["code"], x["due_date"], x["days_left"]) for x in r["rows"]] == [("CN11110001", "2026-12-20", 21)]

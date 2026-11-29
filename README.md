@@ -90,14 +90,22 @@ cd frontend && npm install && npm run dev  # http://localhost:3000
 마감일·남은 영업일·라벨(긴급·주의·유효·확인 필요)·구간(1개월 이하·3개월 전)은 모두 서버(`tab2.py`)가 계산합니다.
 
 - 해외제조업소: 등록(갱신)일 + 2년 / 정밀검사 실적: 승인일 + 5년 (`expiry.add_years`, 당일까지 사용)
-- 구간: `expiry.notice_stage` (마감 1개월 전~마감일 = 1개월 이하, 3개월 전~1개월 전 전날 = 3개월 전). 만료·3개월 밖은 목록에서 빠짐
+- 구간(달력): 만료일 ≤ 오늘 + 1개월 = 1개월 이하, ≤ 오늘 + 3개월 = 3개월 전 (`expiry.add_months`, 말일 보정). 만료·3개월 밖은 목록에서 빠짐
 - 라벨: 남은 영업일(주말·공휴일 제외). 업소코드 긴급 ≤10·주의 ≤20, 실적 긴급 ≤15·주의 ≤30 (`FACTORY_URGENT_BD` 등 환경 변수로 변경)
 - 화주별 업소·실적, 갱신·검사 기록, 코드 변경, 올린 서류는 `data/registry.db`에 모두 쌓입니다(지우지 않음)
 - 서류 올리기: **판독 JSON**은 내용을 읽습니다(`samples/import_decl_A.json`, `samples/test_report_A.json`). **PDF·엑셀**은 실제 판독이 아직 없어 원래 화면과 같은 가상 판독 결과(후보 2건)를 돌려줍니다
 
-### 실행
+### 실행 — 실제 서류 (빈 DB에서 시작)
 ```bash
 pip install -r requirements.txt
+REGISTRY_DEMO=0 REGISTRY_HOLIDAYS_FILE=공휴일목록.txt uvicorn api:app --port 8000
+```
+- `REGISTRY_TODAY`는 **넣지 않습니다**(넣으면 그 날짜를 오늘로 보고 남은 날을 셉니다).
+- 공휴일 목록 파일(한 줄에 `YYYY-MM-DD`)을 주지 않으면 **주말만 빼고** 영업일을 셉니다(화면 아래에 "공휴일 미반영"). 대체·임시공휴일까지 넣은 실제 목록을 쓰세요.
+- `REGISTRY_DEMO=0`이면 시연 도구(백엔드 상태·가상 데이터 처음으로)가 꺼지고, PDF·엑셀은 가상 후보 대신 "판독 미구현" 오류를 냅니다.
+
+### 실행 — 시연 (가상 데이터)
+```bash
 python tab2_demo.py      # 가상 화주(A사·B사)·가상 업소 6곳·실적 6건
 REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
 ```

@@ -9,7 +9,7 @@ import json
 import os
 from datetime import date, datetime, timedelta
 
-from expiry import add_years, notice_stage
+from expiry import add_months, add_years
 
 KINDS = ("factory", "record")
 
@@ -132,6 +132,17 @@ def business_days_left(due: date, today: date, holidays: set[date]) -> int:
     return -max(n, 1)
 
 
+def window_of(due: date, today: date, alert_months) -> int | None:
+    """구간(달력 기준, 원래 화면과 같은 정의): 만료일 ≤ 오늘 + 1개월 → 1, ≤ 오늘 + 3개월 → 3.
+    만료(만료일 < 오늘)·3개월 밖은 None. 월 더하기는 말일 보정(expiry.add_months)."""
+    if due < today:
+        return None
+    for m in sorted(alert_months):
+        if due <= add_months(today, m):
+            return m
+    return None
+
+
 def judge(kind: str, base: str | None, today: date, cfg, holidays: set[date]) -> dict:
     """기준일 → 마감일·남은 영업일·남은 날·라벨·구간."""
     if not base:
@@ -144,7 +155,7 @@ def judge(kind: str, base: str | None, today: date, cfg, holidays: set[date]) ->
     priority = ("expired" if bd < 0 else "urgent" if bd <= c["urgent"]
                 else "caution" if bd <= c["caution"] else "valid")
     return {"base_date": base, "due_date": due.isoformat(), "bd_left": bd, "days_left": (due - today).days,
-            "priority": priority, "window": notice_stage(due, today, cfg.alert_months)}
+            "priority": priority, "window": window_of(due, today, cfg.alert_months)}
 
 
 def mat_text(samples: list[dict]) -> str:
@@ -353,14 +364,18 @@ VIRTUAL_ROWS = {
 }
 
 
-def parse_upload(doc_kind: str, file_name: str, content: str | None) -> list[dict]:
+def parse_upload(doc_kind: str, file_name: str, content: str | None, allow_virtual: bool = True) -> list[dict]:
     """판독 결과 = 등록 후보.
     - 판독 JSON({"rows": [...]} 또는 [...]) 은 그 내용을 읽는다.
-    - PDF·엑셀은 실제 판독이 아직 없어 원래 화면과 같은 가상 판독 결과(VIRTUAL_ROWS)를 돌려준다."""
+    - PDF·엑셀은 실제 판독이 아직 없다. 시연(allow_virtual)일 때만 원래 화면과 같은 가상 판독 결과를 돌려주고,
+      실제 사용에서는 지어낸 값을 보이지 않도록 오류를 낸다."""
     ext = os.path.splitext(file_name)[1].lower()
     if ext not in ACCEPT[doc_kind]:
         raise Tab2Error(422, "unsupported_file", f"받을 수 없는 파일 형식입니다 ({file_name})")
     if ext != ".json" or content is None:
+        if not allow_virtual:
+            raise Tab2Error(422, "parse_not_supported",
+                            "PDF·엑셀 판독은 아직 없습니다 — 판독 JSON(.json)을 올리세요 (가상 결과를 보이지 않음)")
         return json.loads(json.dumps(VIRTUAL_ROWS[doc_kind]))     # 깊은 복사
     try:
         data = json.loads(content)
@@ -385,10 +400,10 @@ def parse_upload(doc_kind: str, file_name: str, content: str | None) -> list[dic
 
 
 def upload(conn, doc_kind: str, shipper: str, file_name: str, size: int, content: str | None,
-           today: date, cfg, holidays) -> dict:
+           today: date, cfg, holidays, allow_virtual: bool = True) -> dict:
     if doc_kind not in DOC_KIND:
         raise Tab2Error(422, "invalid_request", "doc_kind 는 import_decl 또는 test_report 입니다")
-    rows = parse_upload(doc_kind, file_name, content)
+    rows = parse_upload(doc_kind, file_name, content, allow_virtual)
     k = DOC_KIND[doc_kind]
     for r in rows:
         if r.get("samples") is not None and k == "record":

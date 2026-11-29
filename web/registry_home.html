@@ -581,7 +581,8 @@ function candTable() {
     <div class="dlg-foot" style="padding:0"><button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="commit">등록</button></div>`;
 }
 function resultList() {
-  const where = it => it.window === 1 || it.priority === "need_check" ? "1개월 이하 구간" : it.window === 3 ? "3개월 전 구간" : "목록에 나오지 않음(마감 3개월 넘게 남음)";
+  const where = it => it.priority === "expired" ? `목록에 나오지 않음(이미 만료 — 만료일 ${dot(it.due_date)})`
+    : it.window === 1 || it.priority === "need_check" ? "1개월 이하 구간" : it.window === 3 ? "3개월 전 구간" : "목록에 나오지 않음(마감 3개월 넘게 남음)";
   return `<div class="up-box"><div class="up-box-head">등록 완료 · ${UP[up.kind].name} · ${esc(up.result.file_name)} · ${up.result.rows.length}건</div>
     ${up.result.rows.map(it => `<div class="up-res">${badge(it.priority)} <span class="muted">${esc(why(it))}</span> <b>${SHIPPER[it.shipper]}</b> · <span class="mono">${esc(it.code)}</span> · ${esc(it.name)}
       <span class="up-meta">${esc(it.action || "")} → ${UP[up.kind].goes} · ${where(it)}</span>
@@ -659,7 +660,7 @@ async function openDetail(kind, id) {
     const d = await api.getDetail(kind, id), it = d.item;
     $("drawerTitle").innerHTML = `<span class="mono">${esc(it.code)}</span> (${it.base_date ? dot(it.base_date) : kind === "factory" ? "등록일 없음" : "검사일 없음"})`;
     const status = `<div class="d-status">${badge(it.priority)}<span>${esc(why(it))}</span></div>`;
-    const ddayRow = `<dt>D-day</dt><dd>${it.due_date ? `<b>${ddayText(it.days_left)}</b> <span class="sub">· 남은 ${it.bd_left}영업일</span>` : "계산 불가"}</dd>`;
+    const ddayRow = `<dt>D-day</dt><dd>${it.due_date ? `<b>${ddayText(it.days_left)}</b> <span class="sub">· ${it.bd_left < 0 ? `만료 후 ${-it.bd_left}영업일 경과` : `남은 ${it.bd_left}영업일`}</span>` : "계산 불가"}</dd>`;
     let h;
     if (kind === "factory") {
       h = `${status}

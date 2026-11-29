@@ -134,7 +134,7 @@ def post_upload(body: UploadIn, conn=Depends(get_conn), cfg=Depends(get_cfg), to
                 holidays=Depends(get_holidays)):
     demo_wait(); demo_guard(tab2.DOC_KIND[body.doc_kind])
     return tab2.upload(conn, body.doc_kind, _need_shipper(body.shipper_id), body.file_name, body.size,
-                       body.content, today, cfg, holidays)
+                       body.content, today, cfg, holidays, allow_virtual=demo_enabled())
 
 
 class CommitIn(BaseModel):
