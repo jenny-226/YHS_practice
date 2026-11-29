@@ -13,3 +13,6 @@ venv/
 # 실행 결과물
 output/
 *.csv
+
+# 이력 DB (백업 대상, 커밋 금지)
+data/

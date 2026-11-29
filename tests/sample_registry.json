@@ -1,0 +1,13 @@
+{
+  "header": {"resultCode": "00", "resultMsg": "NORMAL SERVICE."},
+  "body": {
+    "numOfRows": 5, "pageNo": 1, "totalCount": 5,
+    "items": {"item": [
+      {"OCTR_MNFT_BSSH_CD": "TEST0001", "OCTR_MNFT_BSSH_NM": "Sample Foods Co.", "NATN_NM": "미국", "DSCTN_YN": "N", "MARN_BGNG_DT": "20250101"},
+      {"OCTR_MNFT_BSSH_CD": "TEST0002", "OCTR_MNFT_BSSH_NM": "Demo Kitchen Ltd.", "NATN_NM": "중국", "DSCTN_YN": "N", "MARN_BGNG_DT": "20241215"},
+      {"OCTR_MNFT_BSSH_CD": "TEST0003", "OCTR_MNFT_BSSH_NM": "Closed Plant", "NATN_NM": "베트남", "DSCTN_YN": "Y", "DSCTN_DT": "20250601", "MARN_BGNG_DT": "20230301"},
+      {"OCTR_MNFT_BSSH_CD": "TEST0004", "OCTR_MNFT_BSSH_NM": "Virtual Plant", "NATN_NM": "태국", "DSCTN_YN": "N", "MARN_BGNG_DT": "20220201"},
+      {"OCTR_MNFT_BSSH_CD": "TEST0005", "OCTR_MNFT_BSSH_NM": "Virtual Works", "NATN_NM": "베트남", "DSCTN_YN": "N", "MARN_BGNG_DT": "20211220"}
+    ]}
+  }
+}
