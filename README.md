@@ -83,3 +83,33 @@ cd frontend && npm install && npm run dev  # http://localhost:3000
 | `POST /registry/sync` | 업소 정보 받기 |
 
 오류는 `{"error": {"code", "message"}}` (`not_configured`, `mfds_api_error`, `not_found`, `invalid_date`, `code_required`).
+
+## 홈·탭 2 화면 (web/registry_home.html, 화주·실적·서류 올리기 포함)
+
+`web/registry_home.html`은 백엔드가 직접 띄웁니다(`http://localhost:8000/app/`). 화면은 `/registry/v2/...` API만 부르고,
+마감일·남은 영업일·라벨(긴급·주의·유효·확인 필요)·구간(1개월 이하·3개월 전)은 모두 서버(`tab2.py`)가 계산합니다.
+
+- 해외제조업소: 등록(갱신)일 + 2년 / 정밀검사 실적: 승인일 + 5년 (`expiry.add_years`, 당일까지 사용)
+- 구간: `expiry.notice_stage` (마감 1개월 전~마감일 = 1개월 이하, 3개월 전~1개월 전 전날 = 3개월 전). 만료·3개월 밖은 목록에서 빠짐
+- 라벨: 남은 영업일(주말·공휴일 제외). 업소코드 긴급 ≤10·주의 ≤20, 실적 긴급 ≤15·주의 ≤30 (`FACTORY_URGENT_BD` 등 환경 변수로 변경)
+- 화주별 업소·실적, 갱신·검사 기록, 코드 변경, 올린 서류는 `data/registry.db`에 모두 쌓입니다(지우지 않음)
+- 서류 올리기는 지금 **판독 JSON**만 읽습니다(`samples/import_decl_A.json`, `samples/test_report_A.json`). PDF·엑셀 판독은 아직 없습니다
+
+### 실행
+```bash
+pip install -r requirements.txt
+python tab2_demo.py      # 가상 화주(A사·B사)·가상 업소 6곳·실적 6건
+REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt REGISTRY_DEMO=1 uvicorn api:app --port 8000
+```
+브라우저에서 `http://localhost:8000/app/`. `REGISTRY_DEMO=1`이면 화면 아래에 [가상 데이터 처음으로]가 생깁니다.
+`REGISTRY_TODAY`를 빼면 실제 오늘, `REGISTRY_HOLIDAYS_FILE`을 빼면 주말만 빼고 영업일을 셉니다.
+
+| 메서드·경로 (`/registry/v2`) | 용도 |
+|---|---|
+| `GET /config` | 기준일·라벨 기준 |
+| `GET /due?kind=factory\|record&shipper_id=&q=&within=1m` | 하위 탭 목록(두 구간), 홈 띠(`within=1m`) |
+| `GET /detail/{kind}/{id}` | 상세·이력(갱신 이력·코드 변경 / 검사 이력·실적 갱신 사슬) |
+| `GET /judge?kind=&date=` | 날짜를 넣으면 마감일·남은 영업일·라벨 미리보기 |
+| `POST /updates` | 해외제조업소 갱신 기록 `{kind:"factory", id, date, new_code?, note?}` / 재검사(새 실적) `{kind:"record", id, date, new_code, icode, note?}` |
+| `POST /uploads` · `POST /uploads/{id}/commit` · `POST /uploads/{id}/cancel` · `GET /uploads?shipper_id=` | 서류 올리기 → 등록 후보 → 등록 / 취소, 최근 올린 파일 |
+| `POST /demo/reset` | 가상 데이터 처음으로 (`REGISTRY_DEMO=1`일 때만) |

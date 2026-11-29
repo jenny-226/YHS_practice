@@ -11,11 +11,13 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
+import api_tab2
 import db
 import registry
+import tab2
 from api_client import ApiError, fetch_all, load_from_file
 from config import load_config
 
@@ -58,6 +60,27 @@ app.add_middleware(
 @app.exception_handler(AppError)
 async def _app_error(_: Request, e: AppError):
     return JSONResponse(status_code=e.status, content={"error": {"code": e.code, "message": e.message}})
+
+
+@app.exception_handler(tab2.Tab2Error)
+async def _tab2_error(_: Request, e: tab2.Tab2Error):
+    return api_tab2.error_response(e)
+
+
+app.include_router(api_tab2.router)
+
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+
+@app.get("/", include_in_schema=False)
+def _root():
+    return RedirectResponse("/app/")
+
+
+@app.get("/app/", include_in_schema=False)
+def _web_app():
+    """홈·탭 2 화면 (web/registry_home.html). 같은 주소에서 API 를 부르므로 CORS 설정이 필요 없다."""
+    return FileResponse(os.path.join(WEB_DIR, "registry_home.html"), media_type="text/html; charset=utf-8")
 
 
 @app.exception_handler(RequestValidationError)

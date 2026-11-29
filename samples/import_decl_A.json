@@ -1,0 +1,7 @@
+{
+  "_note": "수입신고서 판독 JSON 예시 (가상 업소). 탭 2 [서류 올리기] → 수입신고서로 올린다",
+  "rows": [
+    {"code": "CN00000007", "name": "VIRTUAL STEEL WORKS", "country": "중국", "product": "전기밥솥(M7)", "material": "금속제(불소수지도장)", "check": "정밀", "date": "2024-12-15"},
+    {"code": "CN00000003", "name": "VIRTUAL PARTS CO.", "product": "내솥(M3)", "material": "스테인리스", "check": "서류", "date": "2025-02-10"}
+  ]
+}
