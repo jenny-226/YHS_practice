@@ -1,0 +1,9 @@
+{
+  "_note": "검사성적서 판독 JSON 예시 (가상 실적). 탭 2 [서류 올리기] → 검사성적서로 올린다",
+  "rows": [
+    {"no": "202600123456", "icode": "INS-2026-0931", "code": "CN00000006", "name": "VIRTUAL SILICONE WORKS", "product": "밥솥 뚜껑(M3)",
+     "samples": [{"material": "폴리프로필렌", "part": "뚜껑", "color": "백색"}], "applied": "2026-10-02", "date": "2026-11-20"},
+    {"no": "202600133377", "icode": "INS-2026-0977", "code": "CN00000007", "name": "VIRTUAL STEEL WORKS", "product": "전기밥솥(M7)",
+     "samples": [{"material": "스테인리스", "part": "내솥", "color": "은색"}], "applied": "2026-11-03", "date": ""}
+  ]
+}

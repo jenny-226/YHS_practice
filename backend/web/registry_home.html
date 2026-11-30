@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>홈·탭 2 업데이트 알림</title>
+<style>
+  /* 색: frontend/components/ui/tokens.ts 값 + 변경 요청 토큰 urgent·caution·needCheck·valid */
+  :root {
+    --text: #1f2937; --muted: #6b7280; --border: #d0d7de; --bg: #ffffff; --bg-subtle: #f6f8fa;
+    --primary: #2563c9; --primary-soft: #e8f0fc; --page-bg: #2563c9;
+    --panel-shadow: 0 24px 60px rgba(9, 30, 80, 0.35);
+    --sidebar-active: rgba(255,255,255,0.14);
+    --card-bg: #f1f4fa; --card-shadow: 0 2px 8px rgba(37,99,201,0.08);
+    --row-hover: #e8f0fc; --line: #e9edf3; --heading: #374151; --overlay: rgba(15,23,42,0.35);
+    --urgent: #dc2626; --urgent-soft: #fef2f2; --urgent-text: #b91c1c;
+    --caution: #d97706; --caution-soft: #fff7ed; --caution-text: #b45309;
+    --check-soft: #f1f2f4; --check-text: #4b5563;
+    --valid-soft: #f0fdf4; --valid-text: #166534;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page-bg); color: var(--text);
+         font: 14px/1.5 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  .proto-bar { background: #fde68a; color: #713f12; font-size: 12px; padding: 6px 16px; text-align: center; }
+  .shell { max-width: 1440px; margin: 0 auto; padding: 20px; }
+  .panel { background: var(--bg); border-radius: 32px; box-shadow: var(--panel-shadow); overflow: hidden;
+           display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 80px); }
+  .sidebar { background: var(--page-bg); color: #fff; padding: 24px 12px; border-top-right-radius: 48px; }
+  .brand { font-weight: 700; font-size: 16px; padding: 0 12px 20px; }
+  .side-item { padding: 10px 12px; border-radius: 10px; background: var(--sidebar-active); font-weight: 600; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .topnav { display: flex; gap: 4px; padding: 14px 24px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .topnav button { border: 0; background: none; padding: 8px 14px; color: var(--muted); white-space: nowrap; font-size: 13px;
+                   cursor: pointer; border-bottom: 3px solid transparent; }
+  .topnav button:disabled { cursor: default; opacity: .55; }
+  .topnav button.on { color: var(--primary); font-weight: 700; border-bottom-color: var(--primary); }
+  .content { padding: 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .page-header h1 { margin: 0; font-size: 22px; }
+  .page-header p { margin: 4px 0 0; color: var(--muted); }
+  .shipper { display: flex; gap: 8px; align-items: center; background: var(--card-bg); border-radius: 12px; padding: 6px 10px; }
+  .shipper select { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; background: #fff; }
+  .btn { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn.primary:hover:not(:disabled) { background: #1d4fa3; }
+  .btn.sm { padding: 3px 10px; font-size: 12px; }
+  .linkbtn { border: 0; background: none; color: var(--primary); cursor: pointer; padding: 0; text-decoration: underline; }
+  .notice { border-radius: 12px; padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .notice.info { background: var(--card-bg); }
+  .notice.err { background: var(--urgent-soft); color: var(--urgent-text); }
+  .skel { height: 14px; border-radius: 6px; background: linear-gradient(90deg, #eef1f6, #f8f9fb, #eef1f6);
+          background-size: 200% 100%; animation: sh 1.2s infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .empty { padding: 20px 14px; text-align: center; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 700; }
+
+  /* 라벨 — 남은 영업일 기준 */
+  .lb { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .lb-urgent { background: var(--urgent-soft); color: var(--urgent-text); border: 1px solid #fecaca; }
+  .lb-caution { background: var(--caution-soft); color: var(--caution-text); border: 1px solid #fed7aa; }
+  .lb-check { background: var(--check-soft); color: var(--check-text); border: 1px solid #e5e7eb; }
+  .lb-valid { background: var(--valid-soft); color: var(--valid-text); border: 1px solid #bbf7d0; }
+  .lb-urgent .ic { color: var(--urgent); }
+
+  /* PageHeader 오른쪽: 화주 선택 + 서류 올리기 */
+  .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  /* 하위 탭 */
+  .subtabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line); }
+  .subtab { border: 0; background: none; padding: 10px 16px; cursor: pointer; color: var(--muted); font-weight: 700; font-size: 15px;
+            border-bottom: 3px solid transparent; display: flex; align-items: center; gap: 8px; }
+  .subtab[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+  .subtab .num { background: var(--card-bg); border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--urgent); display: inline-block; }
+  .legend { color: var(--muted); font-size: 13px; }
+  /* 두 구간: 3개월 전(주황) · 1개월 이하(빨강) */
+  .stages { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .stage { background: var(--card-bg); border-radius: 16px; overflow: hidden; min-width: 0; }
+  .stage-head { padding: 12px 16px; border-left: 6px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+  .stage.s3 .stage-head { border-color: var(--caution); background: var(--caution-soft); color: var(--caution-text); }
+  .stage.s1 .stage-head { border-color: var(--urgent); background: var(--urgent-soft); color: var(--urgent-text); }
+  .st-counts { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); font-weight: 400; }
+  .st-counts .lb { font-size: 12px; padding: 1px 8px; } .st-counts b { margin-right: 6px; }
+  .stage-body { padding: 12px; display: grid; gap: 10px; max-height: 560px; overflow-y: auto; align-content: start; }
+  /* 홈: 해외제조업소 · 정밀검사 두 열(탭 2 하위 탭 이름) */
+  .hcols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 16px 16px; }
+  .hcol { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .hcol-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 2px solid var(--line); padding-bottom: 6px; }
+  .hcol-title h3 { margin: 0; font-size: 16px; color: var(--text); }
+  .hcol .stage-body { max-height: 330px; }
+  /* 서류 종류 고르기 */
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg-opt { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .seg-opt:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+  /* (이전) 작은 서류 올리기 줄 */
+  .upbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px;
+           padding: 8px 12px; background: #fff; }
+  .upbar .t { font-weight: 700; font-size: 13px; color: var(--heading); margin-right: 4px; }
+  .upbar .recent { font-size: 12px; color: var(--muted); margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+
+  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .search { display: flex; gap: 6px; align-items: center; flex: 1 1 320px; max-width: 560px; }
+  .search input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  .chips { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .chips .lb { font-size: 12px; padding: 1px 8px; cursor: help; }
+  .info-i { border: 1px solid var(--border); border-radius: 50%; width: 20px; height: 20px; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); cursor: help; }
+
+  /* 구간 열 (① 해외제조업소 · ② 정밀검사 실적 이력) */
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .columns.one-collapsed { grid-template-columns: 1fr 64px; }
+  .columns.first-collapsed { grid-template-columns: 64px 1fr; }
+  .colcard { background: var(--card-bg); border-radius: 16px; border-top: 4px solid; overflow: hidden; min-width: 0; }
+  .colcard.k-factory { border-top-color: var(--urgent); }
+  .colcard.k-record { border-top-color: var(--caution); }
+  .col-head { padding: 14px 16px 10px; border-bottom: 1px solid #e3e8f0; display: grid; gap: 4px; }
+  .col-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .col-title h2 { margin: 0; font-size: 17px; }
+  .col-crit { color: var(--muted); font-size: 13px; }
+  .col-counts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .col-counts .lb { font-size: 12px; padding: 1px 8px; }
+  .col-counts b { margin-right: 6px; }
+  .col-body { padding: 12px; display: grid; gap: 10px; max-height: 560px; overflow-y: auto; }
+  .colcard.collapsed .col-head { writing-mode: vertical-rl; border: 0; padding: 14px 10px; }
+  .colcard.collapsed .col-crit, .colcard.collapsed .col-counts, .colcard.collapsed .col-body { display: none; }
+  .item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; cursor: pointer; text-align: left; width: 100%; }
+  .item:hover, .item:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); outline: none; }
+  .item.sel { border-color: var(--primary); background: #fbfdff; }
+  .item .top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .item .why { color: var(--muted); font-size: 13px; }
+  .item .who { font-size: 14px; }
+  .item .fac { color: var(--muted); font-size: 13px; }
+  .item .mat { color: var(--muted); font-size: 13px; }
+  .item.fresh { animation: fresh 2.4s ease-out; }
+  @keyframes fresh { from { background: #fff7cc; } to { background: #fff; } }
+
+  /* 홈 */
+  .shipper-strip { background: var(--card-bg); border-radius: 12px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .banner { border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--card-shadow); overflow: hidden; }
+  .alert-line { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; flex-wrap: wrap; }
+  .alert-line .msg { border: 0; background: none; cursor: pointer; text-align: left; padding: 0; font-weight: 700; }
+  .alert-line .msg.hot { color: var(--urgent-text); }
+  .alert-line .meta { color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .bcols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 16px; }
+  .bcol { background: var(--card-bg); border-radius: 12px; min-width: 0; }
+  .bcol-head { padding: 8px 12px; font-weight: 700; border-left: 6px solid var(--urgent); color: var(--urgent-text); background: var(--urgent-soft); border-radius: 12px 12px 0 0; }
+  .bcol-body { padding: 8px; display: grid; gap: 8px; max-height: 330px; overflow-y: auto; align-content: start; }
+  .bcol-counts { display: flex; gap: 6px; align-items: center; padding: 8px 12px 0; font-size: 13px; }
+  .bcol-counts .lb { font-size: 12px; padding: 1px 8px; } .bcol-counts b { margin-right: 6px; }
+  .bcol-foot { padding: 6px 12px 10px; text-align: right; }
+  .home-rest { display: grid; grid-template-columns: repeat(3, 1fr) 1.4fr; gap: 12px; }
+  .ph { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; color: var(--muted); font-size: 13px; min-height: 84px; }
+  .ph b { display: block; color: var(--heading); margin-bottom: 4px; }
+
+  /* 상세·이력 패널 */
+  .drawer-bg { position: fixed; inset: 0; background: var(--overlay); display: none; z-index: 20; }
+  .drawer-bg.open { display: block; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 100%); background: #fff; z-index: 21;
+            box-shadow: -12px 0 40px rgba(0,0,0,.18); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .drawer-head { padding: 20px 28px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .drawer-head h2 { margin: 0; font-size: 20px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .drawer-head h2 .mono { font-size: 17px; }
+  .x-btn { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+  .x-btn:hover { background: var(--card-bg); color: var(--text); }
+  .drawer-body { padding: 20px 28px 28px; overflow-y: auto; display: grid; gap: 22px; align-content: start; }
+  .d-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; color: var(--muted); }
+  .kv2 { display: grid; grid-template-columns: 170px 1fr; gap: 12px 16px; margin: 0; font-size: 15px; }
+  .kv2 dt { color: var(--muted); } .kv2 dd { margin: 0; }
+  .kv2 .sub { color: var(--muted); font-size: 14px; }
+  .sect { display: grid; gap: 8px; }
+  .sect h3 { margin: 0; font-size: 16px; }
+  .sect table th { background: var(--bg-subtle); font-size: 14px; color: var(--heading); padding: 10px 12px; font-weight: 600; }
+  .sect table td { font-size: 14px; padding: 10px 12px; white-space: normal; }
+  .sect table td.mono, .sect table td.nw { white-space: nowrap; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--primary-soft); color: var(--primary); margin-left: 4px; white-space: nowrap; }
+  .d-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 13px; margin: 0; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .hist { display: grid; gap: 8px; }
+  .hist h3 { margin: 0; font-size: 14px; }
+  .rec { border-top: 1px solid var(--line); padding: 8px 0; display: grid; grid-template-columns: 90px 1fr; gap: 2px 12px; font-size: 13px; }
+  .rec .meta { color: var(--muted); font-size: 12px; grid-column: 2; }
+
+  dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, calc(100% - 32px)); box-shadow: 0 24px 60px rgba(0,0,0,.25); }
+  dialog.wide { width: min(880px, calc(100% - 32px)); }
+  dialog::backdrop { background: var(--overlay); }
+  .dlg-head { padding: 16px 20px; border-bottom: 1px solid var(--line); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .dlg-body { padding: 16px 20px; display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: center; }
+  .dlg-body.block { grid-template-columns: 1fr; }
+  .dlg-body label { color: var(--heading); font-size: 13px; }
+  .dlg-body input { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 100%; }
+  [aria-invalid="true"] { border-color: var(--urgent) !important; }
+  .under { grid-column: 2; font-size: 12px; margin-top: -6px; }
+  .under.hint { color: var(--muted); } .under.ferr { color: var(--urgent-text); }
+  .warn { font-size: 13px; color: var(--caution-text); background: var(--caution-soft); border-radius: 8px; padding: 6px 10px; }
+  .error { font-size: 13px; color: var(--urgent-text); background: var(--urgent-soft); border-radius: 8px; padding: 6px 10px; }
+  .preview { grid-column: 1 / -1; background: var(--primary-soft); border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dlg-body .warn, .dlg-body .error { grid-column: 1 / -1; }
+  .dlg-foot { padding: 12px 20px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+  .req { color: var(--urgent); }
+
+  /* 올리기 대화상자 안 */
+  .drop { border: 2px dashed #b6c6e3; border-radius: 12px; background: #fff; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; display: block; }
+  .drop.over, .drop:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+  .drop .pick { display: inline-block; margin-left: 6px; background: var(--primary); color: #fff; border-radius: 8px; padding: 4px 12px; font-weight: 600; }
+  .up-meta { font-size: 12px; color: var(--muted); }
+  .up-msg { border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .up-msg.warn { background: var(--caution-soft); color: var(--caution-text); }
+  .up-msg.err { background: var(--urgent-soft); color: var(--urgent-text); }
+  .up-msg.busy { background: var(--card-bg); color: var(--muted); }
+  .up-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .up-box-head { padding: 8px 10px; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); background: var(--bg-subtle); }
+  .up-box .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--heading); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 12px; }
+  .up-box input { border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 12px; width: 140px; }
+  .up-box td:first-child { white-space: normal; min-width: 150px; } .up-box td:first-child .muted { display: block; font-size: 11px; margin-top: 2px; }
+  .up-box input[type="date"] { width: 130px; }
+  .up-res { padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); font-size: 13px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px;
+           border-radius: 10px; z-index: 40; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
+  .toast.show { opacity: 1; } .toast.err { background: var(--urgent-text); }
+  .devtools { margin-top: auto; border-top: 1px dashed var(--border); padding: 12px 24px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .devtools select { border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+
+  @media (max-width: 1023px) {
+    .panel { grid-template-columns: 1fr; }
+    .sidebar { border-radius: 0; padding: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .brand { padding: 0 8px; }
+    .columns, .columns.one-collapsed, .columns.first-collapsed { grid-template-columns: 1fr; }
+    .stages, .hcols { grid-template-columns: 1fr; }
+    .stages .stage.s1 { order: -1; }   /* 탭 2: 1개월 이하가 위 */
+    .colcard.collapsed .col-head { writing-mode: horizontal-tb; }
+    .bcols { grid-template-columns: 1fr; }
+    .home-rest { grid-template-columns: 1fr 1fr; }
+    .upbar .recent { max-width: 100%; margin-left: 0; flex-basis: 100%; }
+  }
+  @media (max-width: 640px) {
+    .kv2 { grid-template-columns: 1fr; gap: 2px 0; } .kv2 dd { margin-bottom: 10px; }
+    .drawer-head, .drawer-body { padding-left: 16px; padding-right: 16px; }
+    .shell { padding: 0; }
+    .panel { border-radius: 0; min-height: 100vh; }
+    .content { padding: 16px; }
+    .dlg-body { grid-template-columns: 1fr; } .under { grid-column: 1; }
+    .home-rest { grid-template-columns: 1fr; }
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="proto-bar">홈 만료 알림 띠 + 탭 2 업데이트 알림 · 백엔드(YHS_practice) 연동 · 가상 화주(A사·B사)·가상 업소만 · 기록은 서버 DB(data/registry.db)에 쌓입니다</div>
+<div class="shell">
+  <div class="panel">
+    <aside class="sidebar"><div class="brand">검역 신고 리스트</div><div class="side-item" id="sideItem"></div></aside>
+    <div class="main">
+      <nav class="topnav" aria-label="탭">
+        <button data-go="home">홈</button>
+        <button disabled title="프로토타입 범위 밖">1. 기업 설정</button>
+        <button data-go="registry">2. 서류 등록·만료 알림</button>
+        <button disabled title="프로토타입 범위 밖">3. 검역 리스트</button>
+        <button disabled title="프로토타입 범위 밖">4. 재질·실적 판단</button>
+        <button disabled title="프로토타입 범위 밖">5. 품목사항 엑셀</button>
+        <button disabled title="프로토타입 범위 밖">6. 연결 설정</button>
+      </nav>
+      <div class="content" id="view"></div>
+      <div class="devtools" id="devtools">
+        <strong>프로토타입 도구</strong> 백엔드 상태:
+        <select id="devState">
+          <option value="normal">정상</option>
+          <option value="slow">느린 응답(로딩 보기)</option>
+          <option value="partial">정밀검사 실적 응답만 실패</option>
+          <option value="backend_off">백엔드 꺼짐</option>
+        </select>
+        <button class="btn sm" id="devReset">가상 데이터 처음으로</button>
+        <span class="muted" id="devInfo"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="상세·이력" aria-hidden="true">
+  <div class="drawer-head"><h2 id="drawerTitle"></h2><button class="x-btn" id="drawerClose" aria-label="닫기" title="닫기">×</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<div class="drawer-bg" id="drawerBg"></div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm" novalidate>
+  <div class="dlg-head" id="dlgTitle"></div><div class="dlg-body" id="dlgBody"></div>
+  <div class="dlg-foot"><button type="button" class="btn" id="dlgCancel">취소</button><button type="submit" class="btn primary" id="dlgSave">저장</button></div>
+</form></dialog>
+<dialog id="upDlg" class="wide"><div class="dlg-head"><span id="upTitle"></span><button class="btn sm" id="upClose" type="button">닫기</button></div>
+  <div class="dlg-body block" id="upBody"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+ * lib/api/registry.ts — 백엔드(YHS_practice api.py, /registry/v2) 연결. 화면은 이 함수들만 부른다
+ *  마감일·남은 영업일·라벨·구간은 모두 서버가 계산한다. 화면은 계산하지 않는다.
+ * ===================================================================== */
+const API_BASE = String(window.REGISTRY_API_BASE || "").replace(/\/$/, "");   // 비우면 이 페이지와 같은 주소
+class ApiError extends Error { constructor(code, message, status = 0) { super(message); this.code = code; this.status = status; } }
+// 라벨 기준(서버 /config 로 덮어씀). 응답이 오기 전 첫 그림에만 쓰는 기본값
+const CFG = { factory: { years: 2, urgent: 10, caution: 20, process: "갱신 처리 3영업일" },
+              record:  { years: 5, urgent: 15, caution: 30, process: "정밀검사 10영업일" } };
+let TODAY = (() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+async function request(path, opt = {}) {
+  let res;
+  try { res = await fetch(`${API_BASE}/registry/v2${path}`, { ...opt, headers: { "Content-Type": "application/json", ...(opt.headers || {}) } }); }
+  catch (e) { throw new ApiError("network", `서버에 연결할 수 없습니다 (${API_BASE || location.host})`); }
+  if (!res.ok) {
+    let body = null; try { body = await res.json(); } catch (e) {}
+    const err = body && body.error;
+    throw new ApiError((err && err.code) || `http_${res.status}`, (err && err.message) || `${res.status} ${res.statusText}`, res.status);
+  }
+  return res.json();
+}
+const qs = o => { const p = new URLSearchParams(); Object.entries(o).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") p.set(k, v); }); const t = p.toString(); return t ? `?${t}` : ""; };
+const api = {
+  getConfig: () => request("/config"),
+  // GET /registry/v2/due?kind=factory|record&shipper_id=&q=&within=1m
+  getDue: (kind, { shipper, q = "", within = null } = {}) => request(`/due${qs({ kind, shipper_id: shipper, q, within })}`)
+    .then(r => { TODAY = r.today; CFG[kind] = r.criteria; return r; }),
+  // GET /registry/v2/detail/{kind}/{id}
+  getDetail: (kind, id) => request(`/detail/${kind}/${encodeURIComponent(id)}`),
+  // GET /registry/v2/judge?kind=&date= — 날짜를 넣으면 마감일·남은 영업일·라벨 미리보기
+  getPreview: (kind, date) => request(`/judge${qs({ kind, date })}`),
+  // POST /registry/v2/updates — 해외제조업소 갱신 / 새 실적(재검사)
+  postUpdate: input => request("/updates", { method: "POST", body: JSON.stringify(input) }),
+  // POST /registry/v2/uploads — 판독 결과 = 등록 후보. 판독 JSON 은 내용을 함께 보낸다(PDF·엑셀 판독은 서버에 아직 없음)
+  postUpload: async (docKind, file, shipper) => {
+    const content = /\.json$/i.test(file.name) && file.text ? await file.text() : null;
+    return request("/uploads", { method: "POST", body: JSON.stringify({ doc_kind: docKind, shipper_id: shipper, file_name: file.name, size: file.size || 0, content }) });
+  },
+  commitUpload: (id, rows) => request(`/uploads/${id}/commit`, { method: "POST", body: JSON.stringify({ rows }) }),
+  cancelUpload: id => request(`/uploads/${id}/cancel`, { method: "POST" }),
+  getRecentUploads: shipper => request(`/uploads${qs({ shipper_id: shipper, limit: 5 })}`),
+  setDemoMode: mode => request("/demo/mode", { method: "POST", body: JSON.stringify({ mode }) }),
+  resetDemo: () => request("/demo/reset", { method: "POST" }),
+};
+
+/* =====================================================================
+ * lib/text/registry.ts + 공통 표시 함수
+ * ===================================================================== */
+const SHIPPER = { A: "A사", B: "B사" };
+const dot = s => s ? s.slice(0, 10).replaceAll("-", ".") : "-";
+const dtime = s => s ? `${dot(s)} ${s.slice(11, 16)}` : "-";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let toastTimer;
+function toast(msg, err = false) { const t = $("toast"); t.textContent = msg; t.className = `toast show${err ? " err" : ""}`; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast", 3200); }
+
+const LABELS = {
+  urgent:     { icon: "●", text: "긴급",     cls: "lb-urgent",  tip: "지금 처리를 시작해야 만료 전에 끝남 — 업소코드 10영업일 이내 · 실적 15영업일 이내" },
+  caution:    { icon: "▲", text: "주의",     cls: "lb-caution", tip: "곧 긴급이 됨, 미리 준비 — 업소코드 11~20영업일 · 실적 16~30영업일" },
+  need_check: { icon: "",  text: "확인 필요", cls: "lb-check",   tip: "등록일·승인일이 없어 남은 영업일을 셀 수 없음 — 서류를 올리거나 날짜를 넣으면 바뀜" },
+  valid:      { icon: "",  text: "유효",     cls: "lb-valid",   tip: "업소코드 21영업일 이상 · 실적 31영업일 이상 남음" },
+  expired:    { icon: "",  text: "만료",     cls: "lb-check",   tip: "만료일이 지남" },
+};
+function badge(p) {   // 값은 백엔드 priority. 모르는 값이면 추측하지 않고 확인 필요
+  const l = LABELS[p] || LABELS.need_check;
+  return `<span class="lb ${l.cls}" title="${esc(LABELS[p] ? l.tip : "라벨 정보 없음")}">${l.icon ? `<span class="ic" aria-hidden="true">${l.icon}</span>` : ""}${l.text}</span>`;
+}
+function why(it) {      // 라벨 옆 근거 한 줄 — 단위는 영업일
+  if (it.priority === "need_check") return it.kind === "factory" ? "등록일 없음" : "승인일 없음";
+  if (it.priority === "expired") return `만료 후 ${-it.bd_left}영업일 경과`;
+  if (it.bd_left === 0) return "남은 0영업일 · 오늘 만료";
+  return it.priority === "valid" ? `남은 ${it.bd_left}영업일` : `남은 ${it.bd_left}영업일 · ${it.process}`;
+}
+function tip(it) {
+  const baseName = it.kind === "factory" ? "등록(갱신)일" : "승인일";
+  return it.due_date ? `만료일 ${dot(it.due_date)} · ${baseName} ${dot(it.base_date)}(${it.base_source}) · ${why(it)}` : `${baseName} 없음 — 서류를 올리거나 상세에서 날짜를 넣으세요`;
+}
+const withKind = (r, k) => ({ ...r, kind: k, process: CFG[k].process });
+const T = {
+  noShipper: "기업 설정에서 작업할 화주를 먼저 고르세요",
+  colTitle: { factory: "① 해외제조업소", record: "② 정밀검사 실적 이력" },
+  crit: c => `긴급 ≤${c.urgent} · 주의 ${c.urgent + 1}~${c.caution}영업일`,
+  legendTip: "● 긴급  지금 처리를 시작해야 만료 전에 끝남 — 업소코드 10영업일 이내 · 실적 15영업일 이내\n▲ 주의  곧 긴급이 됨, 미리 준비 — 업소코드 11~20영업일 · 실적 16~30영업일\n확인 필요  등록일·승인일이 없어 계산 못 함\n유효  업소코드 21영업일 이상 · 실적 31영업일 이상 남음(3개월 전 구간에 나올 수 있음)\n※ 구간(1개월 이하 · 3개월 전)은 달력 기준, 라벨은 영업일 기준\n※ 남은 영업일 = 내일부터 만료일까지 주말·공휴일을 뺀 날 수\n※ 기준일은 등록된 수입신고서(등록·갱신일)·검사성적서(승인일)에서 오고, 마감일은 서버가 계산합니다",
+};
+
+/* =====================================================================
+ * 라우팅 (한 파일이라 #/registry?kind=&code= 형태)
+ * ===================================================================== */
+const app = { shipper: "A" };
+function parseRoute() { const h = location.hash.replace(/^#/, "") || "/"; const [path, qs] = h.split("?"); return { page: path.startsWith("/registry") ? "registry" : "home", p: new URLSearchParams(qs || "") }; }
+function go(page, params = {}) { const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString(); location.hash = page === "registry" ? `#/registry${qs ? "?" + qs : ""}` : "#/"; }
+function shipperSelect(id) {
+  return `<select id="${id}" aria-label="작업 화주"><option value="" ${app.shipper === "" ? "selected" : ""}>선택 안 함</option>
+    <option value="A" ${app.shipper === "A" ? "selected" : ""}>A사(가전)</option><option value="B" ${app.shipper === "B" ? "selected" : ""}>B사(주방용품)</option></select>`;
+}
+function bindShipper(id) { const s = $(id); if (s) s.onchange = () => { app.shipper = s.value; reg.data = { factory: null, record: null }; route(); }; }
+
+/* =====================================================================
+ * 공통 카드 — components/registry/ItemCard (탭 2·홈 같은 부품)
+ * ===================================================================== */
+const reg = { tab: "factory", q: "", data: { factory: null, record: null }, err: { factory: null, record: null }, loading: false, selected: null, fresh: new Set(), recent: [] };
+const KIND = { factory: { tab: "해외제조업소 (2년)", short: "해외제조업소", btn: "갱신" }, record: { tab: "정밀검사 (5년)", short: "정밀검사", btn: "재검사" } };
+function card(it) {   // 맨 위 라벨 + 근거, 아래 화주 · 코드 / 업소명 / (실적) 재질
+  return `<button class="item ${reg.selected === it.id ? "sel" : ""} ${reg.fresh.has(it.id) ? "fresh" : ""}" data-kind="${it.kind}" data-id="${esc(it.id)}" title="${esc(tip(it))}">
+    <span class="top">${badge(it.priority)}<span class="why">${esc(why(it))}</span></span>
+    <span class="who"><b>${SHIPPER[it.shipper] || "-"}</b> · <span class="mono">${esc(it.code)}</span></span>
+    <span class="fac">${esc(it.name)}</span>${it.kind === "record" ? `<span class="mat">${esc(it.materials)}</span>` : ""}</button>`;
+}
+const countChips = c => `${badge("urgent")}<b>${c.urgent}</b>${badge("caution")}<b>${c.caution}</b>${c.need_check ? `${badge("need_check")}<b>${c.need_check}</b>` : ""}${c.valid ? `${badge("valid")}<b>${c.valid}</b>` : ""}`;
+// 구간 1개(StageSection): 3개월 전(주황) / 1개월 이하(빨강) — 탭 2와 홈이 같은 모양
+function stageSection(sec, kind, { emptyText, foot = "" } = {}) {
+  const title = sec.months === 1 ? "1개월 이하 · 마감 1개월 이내" : "3개월 전 · 마감 1~3개월 남음";
+  return `<section class="stage s${sec.months}" aria-label="${title}">
+    <div class="stage-head"><span class="st-title">${title} · ${sec.count}건</span><span class="st-counts">${countChips(sec.counts)}</span></div>
+    <div class="stage-body">${sec.items.length ? sec.items.map(card).join("") : `<div class="empty">${emptyText || (sec.months === 1 ? "1개월 안에 마감되는 항목이 없습니다" : "1~3개월 안에 마감되는 항목이 없습니다")}</div>`}</div>${foot}</section>`;
+}
+
+/* =====================================================================
+ * 홈 — ExpiryBanner: 탭 2와 같은 리스트, 1개월 이하 구간만
+ *  해외제조업소 · 정밀검사를 탭 2처럼 이름으로 나눠 두 열에 보인다
+ * ===================================================================== */
+const banner = { open: store.get("dl_home_expiry_open") !== "0", res: null, loading: true };
+function renderHome() {
+  $("sideItem").textContent = "▦ 전체 현황";
+  $("view").innerHTML = `<div class="page-header"><div><h1>전체 현황</h1><p>오늘 할 일을 한눈에 봅니다</p></div></div>
+    <div class="shipper-strip">작업 화주 · ${shipperSelect("homeShipper")} <span class="muted">· 화주 바꾸기 → 기업 설정</span></div>
+    ${app.shipper ? `<section class="banner" id="banner" aria-label="만료 알림"></section>
+    <div class="home-rest"><div class="ph"><b>1. 서류 등록·만료 알림</b>숫자 카드 (KHS 홈 기존 영역)</div><div class="ph"><b>2. 검역 리스트</b>숫자 카드 (KHS 홈 기존 영역)</div>
+      <div class="ph"><b>3. 재질·실적 판단</b>숫자 카드 (KHS 홈 기존 영역)</div><div class="ph"><b>연결 상태 · 하루 작업 순서</b>(KHS 홈 기존 영역)</div></div>`
+      : `<div class="notice info">기업 설정에서 작업할 화주를 먼저 고르면 탭별 현황이 보입니다</div>`}`;
+  bindShipper("homeShipper");
+  if (app.shipper) loadBanner();
+}
+async function loadBanner() {
+  banner.loading = true; drawBanner();
+  const [f, r] = await Promise.allSettled([api.getDue("factory", { shipper: app.shipper, within: "1m" }), api.getDue("record", { shipper: app.shipper, within: "1m" })]);
+  banner.res = { factory: f, record: r }; banner.loading = false; drawBanner();
+}
+function drawBanner() {
+  const el = $("banner"); if (!el) return;
+  const toggle = `<button class="btn sm" id="bToggle" aria-expanded="${banner.open}" title="${banner.open ? "접기" : "펼치기"}">${banner.open ? "▾ 접기" : "▸ 펼치기"}</button>`;
+  if (banner.loading) { el.innerHTML = `<div class="alert-line"><div class="skel" style="width:340px;max-width:60%"></div></div><div class="hcols">${'<div class="skel" style="height:160px"></div>'.repeat(2)}</div>`; return; }
+  const { factory: f, record: r } = banner.res, ok = x => x.status === "fulfilled";
+  if (!ok(f) && !ok(r)) { el.innerHTML = `<div class="alert-line"><span class="msg hot">만료 정보를 불러오지 못함</span><button class="btn sm" id="bRetry">다시 시도</button></div>`; $("bRetry").onclick = loadBanner; return; }
+  const got = [f, r].filter(ok).map(x => x.value), today = got[0].today;
+  if (got.length === 2 && got.every(d => d.total === 0)) {
+    el.innerHTML = `<div class="alert-line"><span class="msg" style="font-weight:600">등록된 해외제조업소·실적이 없습니다 — <button class="linkbtn" id="bGo">탭 2에서 서류 올리기</button></span></div>`; $("bGo").onclick = () => go("registry"); return;
+  }
+  const a = ok(f) ? f.value.items.length : 0, b = ok(r) ? r.value.items.length : 0, n = a + b, partial = !ok(f) || !ok(r);
+  if (n === 0 && !partial) { el.innerHTML = `<div class="alert-line"><span class="msg" style="font-weight:600">1개월 안에 업데이트할 해외제조업소·정밀검사 없음</span><span class="meta">기준일 ${dot(today)}</span></div>`; return; }
+  let h = `<div class="alert-line"><button class="msg hot" id="bMsg">🔔 가장 급하게 업데이트할 항목 ${n}건 남음 — 해외제조업소 ${a} · 정밀검사 ${b}${partial ? " (일부만 표시)" : ""}</button>
+    <span class="meta">마감 1개월 이내 · 기준일 ${dot(today)} ${toggle}</span></div>`;
+  if (banner.open) {
+    h += `<div class="hcols">`;
+    for (const [k, res] of [["factory", f], ["record", r]]) {
+      h += `<div class="hcol k-${k}"><div class="hcol-title"><h3>${KIND[k].tab}</h3><button class="linkbtn" data-totab="${k}">탭 2에서 보기 →</button></div>`;
+      h += ok(res) ? stageSection(res.value.sections[0], k, { emptyText: "1개월 안 마감 없음" })
+                   : `<div class="notice err">불러오지 못함 <button class="btn sm" data-retry="1">다시 시도</button></div>`;
+      h += `</div>`;
+    }
+    h += `</div>`;
+  }
+  el.innerHTML = h;
+  $("bToggle").onclick = () => { banner.open = !banner.open; store.set("dl_home_expiry_open", banner.open ? "1" : "0"); drawBanner(); };
+  $("bMsg").onclick = () => go("registry", { tab: b > a ? "record" : "factory" });
+  el.querySelectorAll(".item").forEach(c => c.onclick = () => go("registry", { tab: c.dataset.kind, code: c.dataset.id }));
+  el.querySelectorAll("[data-totab]").forEach(c => c.onclick = () => go("registry", { tab: c.dataset.totab }));
+  el.querySelectorAll("[data-retry]").forEach(c => c.onclick = loadBanner);
+}
+
+/* =====================================================================
+ * 탭 2 — app/registry/page.tsx
+ *  PageHeader(화주 선택 + [서류 올리기]) → 하위 탭(해외제조업소 / 정밀검사) → 검색·범례 → 3개월 전 · 1개월 이하 두 구간(카드)
+ * ===================================================================== */
+function renderRegistry(p) {
+  $("sideItem").textContent = "⏰ 해외제조업소·정밀검사";
+  reg.tab = p.get("tab") === "record" ? "record" : "factory";
+  reg.q = p.get("q") || "";
+  $("view").innerHTML = `<div class="page-header"><div><h1>해외제조업소 · 정밀검사 업데이트</h1>
+      <p>마감 3개월 전부터 미리 챙기고, 1개월 이하로 남은 것은 바로 처리합니다 — 기준일은 등록된 수입신고서·검사성적서에서 옵니다</p></div>
+      <div class="head-actions"><label class="shipper">화주 ${shipperSelect("regShipper")}</label>
+      <button class="btn primary" id="upBtn" ${app.shipper ? "" : "disabled"}>📄 서류 올리기</button></div></div><div id="regBody"></div>`;
+  bindShipper("regShipper");
+  $("upBtn").onclick = openUpload;
+  if (!app.shipper) { $("regBody").innerHTML = `<div class="notice info">${T.noShipper} <button class="btn sm" onclick="toast('기업 설정 화면(/settings)으로 이동합니다')">기업 설정에서 화주 고르기</button></div>`; return; }
+  const code = p.get("code");
+  loadRegistry().then(() => { if (code) openDetail(reg.tab, code); });
+  loadRecent();
+}
+async function loadRecent() { try { reg.recent = await api.getRecentUploads(app.shipper); } catch (e) {} if ($("upDlg").open) drawUpDlg(); }
+async function loadRegistry() {
+  reg.loading = true; drawRegistry();
+  const [f, r] = await Promise.allSettled([api.getDue("factory", { shipper: app.shipper, q: reg.q }), api.getDue("record", { shipper: app.shipper, q: reg.q })]);
+  for (const [k, res] of [["factory", f], ["record", r]]) {
+    if (res.status === "fulfilled") { reg.data[k] = res.value; reg.err[k] = null; } else reg.err[k] = res.reason;   // 이미 보이던 카드는 남김
+  }
+  reg.loading = false; drawRegistry();
+}
+function drawRegistry() {
+  const body = $("regBody"); if (!body) return;
+  const k = reg.tab, d = reg.data[k], e = reg.err[k], c = (d && d.criteria) || CFG[k];
+  const tabBtn = t => { const x = reg.data[t], n = x ? x.items.length : "…", hot = x && x.sections[1].counts.urgent > 0;
+    return `<button class="subtab" role="tab" aria-selected="${k === t}" data-tab="${t}">${KIND[t].tab}<span class="num">${hot ? '<span class="dot" aria-hidden="true"></span>' : ""}${n}</span></button>`; };
+  let h = `<div class="subtabs" role="tablist">${tabBtn("factory")}${tabBtn("record")}</div>
+    <div class="toolbar">
+      <form class="search" id="searchForm"><input id="q" type="search" placeholder="🔍 ${k === "factory" ? "업소코드·업소명" : "실적번호·업소명·재질"} 검색" value="${esc(reg.q)}" aria-label="검색">
+        <button class="btn" type="submit">검색</button>${reg.q ? '<button class="btn" type="button" data-clearq="1">검색 지우기</button>' : ""}</form>
+      <span class="chips"><span class="muted">라벨(영업일): ${T.crit(c)}</span>${badge("urgent")}${badge("caution")}${badge("need_check")}${badge("valid")}<span class="info-i" title="${esc(T.legendTip)}" tabindex="0" aria-label="라벨 설명">i</span></span>
+    </div>
+    ${d ? `<div class="legend">기준일 ${dot(d.today)} · 구간은 만료일까지 달력 기준(1개월 이하 · 3개월 전), 라벨은 남은 영업일 기준입니다. 두 구간은 겹치지 않습니다. 마감이 1개월 안으로 들어오면 3개월 전 구간에서 1개월 이하 구간으로 옮겨집니다. 등록일·승인일이 없는 항목은 1개월 이하 맨 아래에 확인 필요로 둡니다.</div>` : ""}`;
+  if (e) h += `<div class="notice err">목록을 불러오지 못했습니다 · ${esc(e.message)} <button class="btn sm" data-retry="1">다시 시도</button></div>`;
+  if (d && reg.q && d.items.length === 0) h += `<div class="notice info">'${esc(reg.q)}'에 맞는 항목이 없습니다 <button class="btn sm" data-clearq="1">검색 지우기</button></div>`;
+  h += `<div class="stages">`;
+  if (!d) h += `${'<section class="stage"><div class="stage-body"><div class="skel" style="height:86px"></div><div class="skel" style="height:86px"></div></div></section>'.repeat(2)}`;
+  else h += d.sections.map(sec => stageSection(sec, k)).join("");
+  body.innerHTML = h + `</div>`;
+  bindRegistry();
+}
+function bindRegistry() {
+  document.querySelectorAll(".subtab").forEach(b => b.onclick = () => { if (reg.tab !== b.dataset.tab) go("registry", { tab: b.dataset.tab, q: reg.q }); });
+  const sf = $("searchForm"); if (sf) sf.onsubmit = e => { e.preventDefault(); go("registry", { tab: reg.tab, q: $("q").value.trim() }); };
+  document.querySelectorAll("[data-clearq]").forEach(b => b.onclick = () => go("registry", { tab: reg.tab }));
+  document.querySelectorAll("#regBody [data-retry]").forEach(b => b.onclick = loadRegistry);
+  document.querySelectorAll("#regBody .item").forEach(c => c.onclick = () => openDetail(c.dataset.kind, c.dataset.id));
+}
+
+/* ---------- 서류 올리기 (하나의 버튼 → 대화상자에서 종류 고르기) ---------- */
+const UP = {
+  import_decl: { name: "수입신고서", accept: [".pdf", ".xlsx", ".xls", ".json"], acceptText: "PDF · 엑셀 · 판독 JSON",
+    reads: "제품·재질·해외제조업소 코드·검사 종류·등록(갱신)일", goes: "해외제조업소 탭", kind: "factory", looks: /수입신고|신고필증|import/i },
+  test_report: { name: "검사성적서", accept: [".pdf", ".json"], acceptText: "PDF · 판독 JSON (수입식품정보마루에서 내려받은 파일)",
+    reads: "실적접수번호·정밀검사 코드·업소코드·검체(재질·부품·색상)·신청일·승인일", goes: "정밀검사 탭", kind: "record", looks: /성적서|시험|test.?report/i },
+};
+const up = { choice: "auto", kind: null, busy: null, cand: null, result: null, msg: null, pending: null };
+function openUpload() { Object.assign(up, { choice: "auto", kind: null, busy: null, cand: null, result: null, msg: null, pending: null }); drawUpDlg(); if (!$("upDlg").open) $("upDlg").showModal(); }
+$("upClose").onclick = () => { if (up.cand) api.cancelUpload(up.cand.id).then(loadRecent); $("upDlg").close(); };
+function detectKind(name) { const a = UP.import_decl.looks.test(name), b = UP.test_report.looks.test(name); return a && !b ? "import_decl" : b && !a ? "test_report" : null; }
+function drawUpDlg() {
+  $("upTitle").textContent = `📄 서류 올리기 · ${SHIPPER[app.shipper] || ""}`;
+  let h = "";
+  if (!up.cand && !up.result) {
+    const opt = (v, label) => `<label class="seg-opt"><input type="radio" name="upKind" value="${v}" ${up.choice === v ? "checked" : ""}> ${label}</label>`;
+    const sel = up.choice === "auto" ? null : UP[up.choice];
+    h += `<div class="seg" role="radiogroup" aria-label="서류 종류">${opt("auto", "자동 판별(파일 이름)")}${opt("import_decl", "수입신고서")}${opt("test_report", "검사성적서")}</div>
+      <label class="drop" id="drop">여기에 파일을 끌어 놓거나<span class="pick">파일 고르기</span><input type="file" hidden accept="${sel ? sel.accept.join(",") : ".pdf,.xlsx,.xls,.json"}" id="upFile"></label>
+      <div class="up-meta">${sel ? `받는 파일: ${sel.acceptText} · 읽는 값: ${sel.reads} → ${sel.goes}`
+        : `수입신고서(${UP.import_decl.acceptText}) → 해외제조업소 탭 · 검사성적서(${UP.test_report.acceptText}) → 정밀검사 탭`}</div>`;
+  }
+  if (up.msg) h += `<div class="up-msg ${up.msg.type}">${esc(up.msg.text)}${(up.msg.actions || []).map(a => `<button class="btn sm" data-act="${a.act}">${a.label}</button>`).join("")}</div>`;
+  if (up.busy) h += `<div class="up-msg busy">⏳ 판독 중… ${esc(up.busy)}</div>`;
+  if (up.cand) h += candTable();
+  if (up.result) h += resultList();
+  h += `<div class="up-meta"><b>최근 올린 파일</b> ${reg.recent.length ? reg.recent.map(r => `<br>${esc(r.file_name)} · ${r.doc_kind === "import_decl" ? "수입신고서" : "검사성적서"} · ${esc(r.status)} · ${dtime(r.at)}`).join("") : "없음"}</div>`;
+  $("upBody").innerHTML = h;
+  $("upBody").querySelectorAll('input[name="upKind"]').forEach(r => r.onchange = () => { up.choice = r.value; up.msg = null; drawUpDlg(); });
+  const drop = $("drop"), input = $("upFile");
+  if (input) {
+    input.onchange = () => { if (input.files.length) handleFiles(input.files); input.value = ""; };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); };
+  }
+  $("upBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => upAction(b.dataset.act));
+  $("upBody").querySelectorAll("[data-date]").forEach(inp => inp.onchange = () => editCand(+inp.dataset.date, inp));
+  $("upBody").querySelectorAll("[data-no]").forEach(inp => inp.oninput = () => { up.cand.rows[+inp.dataset.no].no = inp.value; inp.removeAttribute("aria-invalid"); });
+  $("upBody").querySelectorAll("[data-view]").forEach(b => b.onclick = () => { $("upDlg").close(); go("registry", { tab: b.dataset.kind, code: b.dataset.view }); });
+}
+function candTable() {
+  const decl = up.kind === "import_decl", k = UP[up.kind].kind;
+  const head = decl ? ["라벨", "업소코드", "업소명", "제품(모델)", "재질", "검사 종류", "등록(갱신)일"] : ["라벨", "실적접수번호", "정밀검사 코드", "업소코드", "업소명", "검체(재질·색상)", "신청일", "승인일"];
+  const rows = up.cand.rows.map((r, i) => {
+    const lab = `<span data-lab="${i}">${badge(r.priority)} <span class="muted">${esc(why(withKind(r, k)))}</span></span>`;
+    const dateIn = `<input type="date" max="${TODAY}" value="${esc(r.date)}" data-date="${i}" aria-label="${head[head.length - 1]}">`;
+    return decl ? `<tr><td>${lab}</td><td class="mono">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.product)}</td><td>${esc(r.material)}</td><td>${esc(r.check)}</td><td>${dateIn}</td></tr>`
+                : `<tr><td>${lab}</td><td><input value="${esc(r.no)}" data-no="${i}" aria-label="실적접수번호"></td><td class="mono">${esc(r.icode || "-")}</td><td class="mono">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.materials)}</td><td>${dot(r.applied)}</td><td>${dateIn}</td></tr>`;
+  }).join("");
+  return `<div class="up-box"><div class="up-box-head">등록 후보 · ${UP[up.kind].name} · ${esc(up.cand.file_name)} · ${up.cand.rows.length}건 — 날짜를 고치면 서버가 마감일·라벨을 다시 계산합니다</div>
+    <div class="scroll"><table><thead><tr>${head.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="dlg-foot" style="padding:0"><button class="btn" data-act="cancel">취소</button><button class="btn primary" data-act="commit">등록</button></div>`;
+}
+function resultList() {
+  const where = it => it.priority === "expired" ? `목록에 나오지 않음(이미 만료 — 만료일 ${dot(it.due_date)})`
+    : it.window === 1 || it.priority === "need_check" ? "1개월 이하 구간" : it.window === 3 ? "3개월 전 구간" : "목록에 나오지 않음(마감 3개월 넘게 남음)";
+  return `<div class="up-box"><div class="up-box-head">등록 완료 · ${UP[up.kind].name} · ${esc(up.result.file_name)} · ${up.result.rows.length}건</div>
+    ${up.result.rows.map(it => `<div class="up-res">${badge(it.priority)} <span class="muted">${esc(why(it))}</span> <b>${SHIPPER[it.shipper]}</b> · <span class="mono">${esc(it.code)}</span> · ${esc(it.name)}
+      <span class="up-meta">${esc(it.action || "")} → ${UP[up.kind].goes} · ${where(it)}</span>
+      <button class="linkbtn" data-view="${esc(it.id)}" data-kind="${it.kind}">상세</button></div>`).join("")}</div>
+    <div class="dlg-foot" style="padding:0"><button class="btn" data-act="again">다른 파일 올리기</button></div>`;
+}
+function handleFiles(files) {
+  const file = files[0]; up.msg = null;
+  if (files.length > 1) toast("한 번에 한 파일씩 올립니다 — 첫 파일만 읽습니다");
+  const found = detectKind(file.name);
+  if (up.choice === "auto" && !found) { up.pending = file; up.msg = { type: "warn", text: `파일 이름으로 서류 종류를 알 수 없습니다 (${file.name}) — 종류를 골라 주세요`, actions: [{ act: "asDecl", label: "수입신고서로 읽기" }, { act: "asReport", label: "검사성적서로 읽기" }] }; return drawUpDlg(); }
+  const kind = up.choice === "auto" ? found : up.choice;
+  if (up.choice !== "auto" && found && found !== kind) {
+    up.pending = file; const other = found;
+    up.msg = { type: "warn", text: `이 파일은 ${UP[other].name}로 보입니다`, actions: [{ act: other === "import_decl" ? "asDecl" : "asReport", label: `${UP[other].name}로 읽기` }, { act: kind === "import_decl" ? "asDecl" : "asReport", label: "이대로 읽기" }] };
+    return drawUpDlg();
+  }
+  readFile(file, kind);
+}
+async function readFile(file, kind) {
+  const c = UP[kind], ext = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  up.msg = null; up.pending = null;
+  if (!c.accept.includes(ext)) { up.msg = { type: "err", text: `${c.name}는 ${c.acceptText.split(" (")[0]}만 올릴 수 있습니다 (${file.name})` }; return drawUpDlg(); }
+  const dup = reg.recent.find(r => r.file_name === file.name && r.size === file.size && r.status !== "취소됨");
+  if (dup && !file._again) { up.pending = Object.assign(file, { _kind: kind }); up.msg = { type: "warn", text: `이미 올린 파일입니다 (${dot(dup.at)} · ${dup.status})`, actions: [{ act: "again", label: "다시 읽기" }] }; return drawUpDlg(); }
+  up.kind = kind; up.busy = file.name; drawUpDlg();
+  try { up.cand = await api.postUpload(kind, file, app.shipper); }
+  catch (e) { up.msg = { type: "err", text: `서류 판독 실패 - 파일 확인 필요 (${file.name}) · ${e.message}` }; }
+  up.busy = null; drawUpDlg(); loadRecent();
+}
+async function editCand(i, inp) {
+  const r = up.cand.rows[i], k = UP[up.kind].kind; r.date = inp.value;
+  try {
+    Object.assign(r, await api.getPreview(k, inp.value)); inp.removeAttribute("aria-invalid");
+    const cell = $("upBody").querySelector(`[data-lab="${i}"]`);
+    if (cell) cell.innerHTML = `${badge(r.priority)} <span class="muted">${esc(why(withKind(r, k)))}</span>`;
+  } catch (e) { inp.setAttribute("aria-invalid", "true"); toast(e.message, true); }
+}
+async function upAction(act) {
+  if (act === "asDecl" && up.pending) return readFile(up.pending, "import_decl");
+  if (act === "asReport" && up.pending) return readFile(up.pending, "test_report");
+  if (act === "again" && up.pending) { const f = up.pending; f._again = true; return readFile(f, f._kind); }
+  if (act === "again") { up.result = null; up.msg = null; return drawUpDlg(); }
+  if (act === "cancel") { await api.cancelUpload(up.cand.id); up.cand = null; drawUpDlg(); return loadRecent(); }
+  if (act === "commit") {
+    up.msg = null;
+    try {
+      const res = await api.commitUpload(up.cand.id, up.cand.rows);
+      const due = await api.getDue(UP[up.kind].kind, { shipper: app.shipper });   // 들어간 구간 알려 주기
+      res.rows.forEach(it => { const hit = due.items.find(x => x.id === it.id); it.window = hit ? hit.window : null; });
+      up.result = { file_name: up.cand.file_name, rows: res.rows }; up.cand = null; drawUpDlg();
+      toast(`${UP[up.kind].name} 등록 완료 — ${res.rows.length}건`);
+      res.rows.forEach(it => reg.fresh.add(it.id)); setTimeout(() => reg.fresh.clear(), 3000);
+      loadRecent();
+      if (reg.tab !== UP[up.kind].kind) go("registry", { tab: UP[up.kind].kind }); else await loadRegistry();
+    } catch (e) {
+      up.msg = { type: "err", text: e.message }; drawUpDlg();    // 후보 입력값은 그대로
+      if (e.code === "code_required") $("upBody").querySelectorAll("[data-no]").forEach(inp => { if (!inp.value.trim()) inp.setAttribute("aria-invalid", "true"); });
+    }
+  }
+}
+
+/* ---------- 상세 패널 (리스트를 눌렀을 때) ---------- */
+const ddayText = n => n == null ? "-" : n === 0 ? "D-0 (오늘 마감)" : n > 0 ? `D-${n}` : `D+${-n}`;
+const srcText = it => it.base_source ? `${esc(it.base_source)}${it.base_file ? ` · ${esc(it.base_file)}` : ""}${it.base_at ? ` <span class="sub">(${dtime(it.base_at)} 등록)</span>` : ""}` : "-";
+function table(head, rows, empty) {
+  return rows.length ? `<div class="up-box"><div class="scroll"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`
+                     : `<div class="empty" style="border:1px dashed var(--border);border-radius:10px">${empty}</div>`;
+}
+async function openDetail(kind, id) {
+  reg.selected = id; document.querySelectorAll("#regBody .item").forEach(c => c.classList.toggle("sel", c.dataset.id === id));
+  $("drawer").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false"); $("drawerBg").classList.add("open");
+  $("drawerTitle").textContent = id; $("drawerBody").innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+  try {
+    const d = await api.getDetail(kind, id), it = d.item;
+    $("drawerTitle").innerHTML = `<span class="mono">${esc(it.code)}</span> (${it.base_date ? dot(it.base_date) : kind === "factory" ? "등록일 없음" : "검사일 없음"})`;
+    const status = `<div class="d-status">${badge(it.priority)}<span>${esc(why(it))}</span></div>`;
+    const ddayRow = `<dt>D-day</dt><dd>${it.due_date ? `<b>${ddayText(it.days_left)}</b> <span class="sub">· ${it.bd_left < 0 ? `만료 후 ${-it.bd_left}영업일 경과` : `남은 ${it.bd_left}영업일`}</span>` : "계산 불가"}</dd>`;
+    let h;
+    if (kind === "factory") {
+      h = `${status}
+        <dl class="kv2">
+          <dt>업소명</dt><dd>${esc(it.name)}</dd>
+          <dt>등록 코드</dt><dd><span class="mono">${esc(it.code)}</span></dd>
+          <dt>국가</dt><dd>${esc(it.country)}</dd>
+          <dt>갱신 마감일</dt><dd>${it.due_date ? `${dot(it.due_date)} <span class="sub">(등록(갱신)일 + 2년, 당일까지 사용)</span>` : "계산 불가 — 등록(갱신)일 없음"}</dd>
+          ${ddayRow}
+          <dt>마감 계산에 쓴 날짜</dt><dd>${it.base_date ? `${dot(it.base_date)} <span class="sub">(등록(갱신)일)</span>` : "없음 — 수입신고서를 올리거나 갱신 기록을 넣으세요"}</dd>
+          <dt>출처</dt><dd>${srcText(it)}</dd>
+        </dl>
+        <div class="sect"><h3>이전 갱신 이력</h3>${table(["갱신일", "출처", "파일·메모", "입력"], d.history.map((x, i) =>
+          `<tr><td class="nw">${dot(x.date)}${i === 0 ? '<span class="tag">마감 계산에 사용</span>' : ""}</td><td class="nw">${esc(x.source)}</td><td>${esc([x.file, x.note].filter(Boolean).join(" · ") || "-")}</td><td class="nw">${esc(x.by)} · ${dtime(x.at)}</td></tr>`), "갱신 이력이 없습니다")}</div>
+        <div class="sect"><h3>코드 변경 내역</h3>${table(["변경일", "이전 코드", "새 코드", "메모"], d.changes.map(c =>
+          `<tr><td>${dot(c.date)}</td><td class="mono">${esc(c.from)}</td><td class="mono">${esc(c.to)}</td><td>${esc(c.note || "-")}</td></tr>`), "코드 변경 내역이 없습니다")}</div>
+        <div class="d-actions"><button class="btn primary" id="recBtn">갱신 기록</button></div>`;
+    } else {
+      h = `${status}
+        <dl class="kv2">
+          <dt>업소명</dt><dd>${esc(it.name)}</dd>
+          <dt>등록 코드</dt><dd><span class="mono">${esc(it.factory_code)}</span></dd>
+          <dt>만료되는 검사 실적</dt><dd><span class="mono">${esc(it.code)}</span> <span class="sub">· ${esc(it.product || "-")} · ${esc(it.materials)}</span>${d.superseded_by ? ` <span class="tag">갱신됨 → ${esc(d.superseded_by)}</span>` : ""}</dd>
+          <dt>최근 검사일</dt><dd>${it.base_date ? dot(it.base_date) : "없음 — 검사성적서를 올리거나 재검사 기록을 넣으세요"}</dd>
+          <dt>정밀검사 코드</dt><dd>${it.icode ? `<span class="mono">${esc(it.icode)}</span>` : "-"}</dd>
+          <dt>재검사 마감일</dt><dd>${it.due_date ? `${dot(it.due_date)} <span class="sub">(최근 검사일 + 5년, 당일까지 사용)</span>` : "계산 불가 — 검사일 없음"}</dd>
+          ${ddayRow}
+          <dt>출처</dt><dd>${srcText(it)}</dd>
+        </dl>
+        <div class="sect"><h3>만료되는 실적의 검체 내역</h3>${table(["재질", "부품", "색상"], (it.samples || []).map(sm =>
+          `<tr><td>${esc(sm.material)}</td><td>${esc(sm.part)}</td><td>${esc(sm.color)}</td></tr>`), "검체 정보가 없습니다")}</div>
+        <div class="sect"><h3>이전 검사 이력</h3>${table(["검사일", "정밀검사 코드", "실적접수번호", "재검사 마감일", "상태"], d.inspections.map((x, i) =>
+          `<tr><td class="nw" title="${esc([x.source, x.file].filter(Boolean).join(" · "))}">${dot(x.date)}${i === 0 ? '<br><span class="tag" style="margin-left:0">마감 계산에 사용</span>' : ""}</td><td class="mono">${esc(x.icode || "-")}</td><td class="mono">${esc(x.no)}</td><td class="nw">${dot(x.due_date)}</td><td>${esc(x.status)}</td></tr>`), "검사 이력이 없습니다")}</div>
+        <div class="d-actions"><button class="btn primary" id="recBtn">재검사 기록 (새 실적)</button></div>`;
+    }
+    $("drawerBody").innerHTML = h;
+    $("recBtn").onclick = () => openDialog(kind, it);
+  } catch (e) { $("drawerBody").innerHTML = `<div class="notice err">${esc(e.message)} <button class="btn sm" id="dRetry">다시 시도</button></div>`; $("dRetry").onclick = () => openDetail(kind, id); }
+}
+function closeDetail() { $("drawer").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true"); $("drawerBg").classList.remove("open"); reg.selected = null;
+  document.querySelectorAll("#regBody .item.sel").forEach(c => c.classList.remove("sel")); if (parseRoute().p.get("code")) go("registry", { tab: reg.tab, q: reg.q }); }
+$("drawerClose").onclick = closeDetail; $("drawerBg").onclick = closeDetail;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("drawer").classList.contains("open") && !$("dlg").open && !$("upDlg").open) closeDetail(); });
+
+/* ---------- 갱신 기록 / 새 실적 기록 대화상자 ---------- */
+let dlg = null, prevTimer;
+function openDialog(kind, it) {
+  dlg = { kind, it };
+  const isF = kind === "factory";
+  $("dlgTitle").textContent = isF ? `해외제조업소 갱신 기록 · ${it.code}` : `재검사 기록 · ${it.code} 갱신`;
+  $("dlgBody").innerHTML = `
+    <label for="fDate">${isF ? "갱신일" : "검사일(승인일)"} <span class="req">*</span></label><input id="fDate" type="date" max="${TODAY}" value="${TODAY}">
+    <div class="under ferr" id="fDateErr" hidden></div>
+    <label for="fCode">${isF ? "해외제조업소 코드" : '새 실적접수번호 <span class="req">*</span>'}</label><input id="fCode" ${isF ? `value="${esc(it.code)}"` : 'placeholder="2026xxxxxxxx"'}>
+    <div class="under ${isF ? "hint" : "ferr"}" id="fCodeNote" ${isF ? "" : "hidden"}>${isF ? "바뀌었으면 새 코드 — 코드 변경 내역에 남습니다" : ""}</div>
+    ${isF ? "" : `<label for="fICode">정밀검사 코드 <span class="req">*</span></label><input id="fICode" placeholder="INS-2026-____"><div class="under ferr" id="fICodeNote" hidden></div>`}
+    <label for="fNote">메모</label><input id="fNote">
+    <div class="preview" id="fPrev">저장하면: …</div><div class="error" id="fErr" hidden></div>`;
+  $("fDate").oninput = () => { clearTimeout(prevTimer); prevTimer = setTimeout(updatePreview, 300); };
+  $("fCode").oninput = () => { if (!isF) { $("fCodeNote").hidden = true; $("fCode").removeAttribute("aria-invalid"); } };
+  updatePreview(); $("dlg").showModal();
+}
+async function updatePreview() {
+  const k = dlg.kind;
+  try { const r = await api.getPreview(k, $("fDate").value); $("fPrev").innerHTML = `저장하면 ${badge(r.priority)} <span>${esc(why(withKind(r, k)))}</span> <span class="muted">· 만료일 ${dot(r.due_date)}</span>`;
+    $("fDateErr").hidden = true; $("fDate").removeAttribute("aria-invalid"); }
+  catch (e) { $("fPrev").textContent = "저장하면: -"; if (e.code === "invalid_date") { $("fDateErr").hidden = false; $("fDateErr").textContent = e.message; $("fDate").setAttribute("aria-invalid", "true"); } }
+}
+$("dlgCancel").onclick = () => $("dlg").close();
+$("dlgForm").onsubmit = async e => {
+  e.preventDefault(); $("dlgSave").disabled = true; $("fErr").hidden = true;
+  try {
+    const res = await api.postUpdate({ kind: dlg.kind, id: dlg.it.code, date: $("fDate").value, new_code: $("fCode").value, icode: $("fICode") ? $("fICode").value : "", note: $("fNote").value });
+    $("dlg").close(); toast(`${res.item.code} 기록을 저장했습니다 · ${LABELS[res.item.priority].text} · ${why(res.item)}`);
+    reg.fresh.add(res.item.id); setTimeout(() => reg.fresh.clear(), 3000);
+    await loadRegistry(); openDetail(dlg.kind, res.item.id);
+  } catch (err) {
+    if (err.code === "icode_required") { const n = $("fICodeNote"); n.hidden = false; n.textContent = err.message; $("fICode").setAttribute("aria-invalid", "true"); }
+    else if (err.code === "code_required" || err.code === "duplicate") { const n = $("fCodeNote"); n.hidden = false; n.className = "under ferr"; n.textContent = err.message; $("fCode").setAttribute("aria-invalid", "true"); }
+    else if (err.code === "invalid_date") { $("fDateErr").hidden = false; $("fDateErr").textContent = err.message; }
+    else { $("fErr").hidden = false; $("fErr").textContent = err.message; }
+  }
+  $("dlgSave").disabled = false;
+};
+
+/* ---------- 라우팅·도구 ---------- */
+function route() {
+  const { page, p } = parseRoute();
+  document.querySelectorAll(".topnav [data-go]").forEach(b => b.classList.toggle("on", b.dataset.go === page));
+  if ($("drawer").classList.contains("open") && !p.get("code")) { $("drawer").classList.remove("open"); $("drawerBg").classList.remove("open"); reg.selected = null; }
+  page === "registry" ? renderRegistry(p) : renderHome();
+}
+document.querySelectorAll(".topnav [data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+window.addEventListener("hashchange", route);
+// 백엔드 상태는 서버가 실제로 그렇게 응답하도록 바꾼다(느린 응답·정밀검사 실적만 실패·서버 꺼짐)
+$("devState").onchange = async e => {
+  const want = e.target.value;
+  try { await api.setDemoMode(want); route(); }
+  catch (err) { toast(err.message, true); e.target.value = "normal"; }
+};
+$("devReset").onclick = async () => {
+  try { await api.resetDemo(); $("devState").value = "normal"; reg.data = { factory: null, record: null }; route(); toast("가상 데이터를 처음 상태로 되돌렸습니다"); }
+  catch (e) { toast(e.message, true); }
+};
+// 서버 설정(기준일·라벨 기준·지금 백엔드 상태)을 먼저 받고 그린다. 서버가 꺼져 있어도 화면은 그리고 각 영역에서 오류를 보인다
+api.getConfig().then(c => {
+  TODAY = c.today; Object.assign(CFG, c.criteria);
+  if (c.demo_mode) $("devState").value = c.demo_mode;
+  $("devInfo").textContent = `· 기준일 ${dot(c.today)} · 공휴일 ${c.holidays_applied ? "반영" : "미반영(주말만 제외)"}`;
+}).catch(() => {}).finally(route);
+</script>
+</body>
+</html>
