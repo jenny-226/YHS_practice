@@ -11,8 +11,18 @@
 마감일은 기준일 + 주기(2년/5년)를 반복해서, 오늘 이후로 가장 가까운 날로 계산합니다.
 단계 개월 수는 `.env`의 `ALERT_MONTHS`(기본 `3,1`)로 바꿀 수 있습니다.
 
+## 폴더 구조
+```
+YHS_practice/
+├─ backend/    파이썬 백엔드 — 계산(expiry.py), 공공 API(api_client.py), DB(db.py·tab2.py), HTTP API(api.py·api_tab2.py),
+│              CLI(main.py), 테스트(tests/), 판독 JSON 예시(samples/), 백엔드가 띄우는 HTML(web/registry_home.html)
+└─ frontend/   Next.js 화면 — 홈·탭 2 (백엔드 /registry/v2 에 연결)
+```
+**백엔드 명령은 모두 `backend/` 폴더에서**, 화면 명령은 `frontend/` 폴더에서 실행합니다. `.env`와 `data/registry.db`도 `backend/` 안에 생깁니다.
+
 ## 설치
 ```bash
+cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # DATA_GO_KR_SERVICE_KEY 에 인증키(디코딩 키) 입력
@@ -23,6 +33,7 @@ cp .env.example .env   # DATA_GO_KR_SERVICE_KEY 에 인증키(디코딩 키) 입
 
 ## 사용
 ```bash
+cd backend
 python main.py               # 랜덤 3개 업소: 이름 / 기준일 / 다음 갱신·정밀검사일 / 코드
 python main.py -n 5          # 랜덤 5개
 python main.py --ping        # 연결 확인 (샘플 3건)
@@ -62,7 +73,7 @@ pytest -q
 
 ### 실행 (터미널 2개)
 ```bash
-python tab2_demo.py && REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
+cd backend && python tab2_demo.py && REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
 ```
 ```bash
 cd frontend && npm install && npm run dev   # http://localhost:3000
@@ -82,9 +93,9 @@ cd frontend && npm install && npm run dev   # http://localhost:3000
 
 오류는 `{"error": {"code", "message"}}` (`not_configured`, `mfds_api_error`, `not_found`, `invalid_date`, `code_required`).
 
-## 홈·탭 2 화면 (web/registry_home.html, 화주·실적·서류 올리기 포함)
+## 홈·탭 2 화면 (backend/web/registry_home.html, 화주·실적·서류 올리기 포함)
 
-`web/registry_home.html`은 백엔드가 직접 띄웁니다(`http://localhost:8000/app/`). 화면은 `/registry/v2/...` API만 부르고,
+`backend/web/registry_home.html`은 백엔드가 직접 띄웁니다(`http://localhost:8000/app/`). 화면은 `/registry/v2/...` API만 부르고,
 마감일·남은 영업일·라벨(긴급·주의·유효·확인 필요)·구간(1개월 이하·3개월 전)은 모두 서버(`tab2.py`)가 계산합니다.
 
 - 해외제조업소: 등록(갱신)일 + 2년 / 정밀검사 실적: 승인일 + 5년 (`expiry.add_years`, 당일까지 사용)
@@ -95,6 +106,7 @@ cd frontend && npm install && npm run dev   # http://localhost:3000
 
 ### 실행 — 실제 서류 (빈 DB에서 시작)
 ```bash
+cd backend
 pip install -r requirements.txt
 REGISTRY_DEMO=0 REGISTRY_HOLIDAYS_FILE=공휴일목록.txt uvicorn api:app --port 8000
 ```
@@ -104,6 +116,7 @@ REGISTRY_DEMO=0 REGISTRY_HOLIDAYS_FILE=공휴일목록.txt uvicorn api:app --por
 
 ### 실행 — 시연 (가상 데이터)
 ```bash
+cd backend
 python tab2_demo.py      # 가상 화주(A사·B사)·가상 업소 6곳·실적 6건
 REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
 ```
