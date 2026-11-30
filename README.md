@@ -50,29 +50,27 @@ pytest -q
 각 기준 필드가 비어 있으면 `FOOD_SLDT_BGNG_DT` → `MARN_BGNG_DT` → `CERT_INST_CERT_DT`
 순서로 값이 있는 첫 필드를 쓰고, 어떤 필드를 썼는지 괄호로 표시합니다.
 
-## 화면 (탭 2 · 홈 알림 띠)
+## 화면 (frontend/, Next.js)
 
-`frontend/`(Next.js)가 `api.py`(FastAPI)를 불러 동작합니다.
+`frontend/`는 `registry_home_prototype.html`과 같은 디자인·UI로 만든 홈·탭 2 화면입니다(스타일은 원본 CSS를 그대로 옮김).
+백엔드의 `/registry/v2` API에 연결되며, 아래 "홈·탭 2 화면" 절의 계산 규칙을 그대로 따릅니다.
 
-- **탭 2** `/registry/`: `해외제조업소(2년)` · `정밀검사(5년)` 하위 탭, 탭마다 `3개월 전` · `1개월 이하` 두 구간.
-  줄마다 [갱신 기록]/[검사 기록]으로 기록을 남기면 마감일이 다시 계산되고, 줄을 누르면 그 업소의 이력 전체가 보입니다.
-- **홈** `/`: 두 하위 탭의 `1개월 이하` 구간과 "가장 급하게 업데이트할 항목 n건" 알림.
-- 기록은 `data/registry.db`(SQLite)에 모두 쌓입니다(추가만 함). 마감일 기준은 가장 최근 기록,
-  기록이 없으면 공공 API 날짜 필드(`EXPIRY_BASE_FIELD` / `INSPECTION_BASE_FIELD`)를 씁니다.
+- **홈** `/`: 작업 화주 띠, 만료 알림 띠(가장 급한 항목 n건 · 해외제조업소/정밀검사 1개월 이하)
+- **탭 2** `/registry/`: 화주 선택 · [📄 서류 올리기], 하위 탭(해외제조업소 2년 / 정밀검사 5년), 검색·라벨 범례,
+  3개월 전 · 1개월 이하 두 구간 카드, 상세·이력 패널, 갱신 기록 / 재검사(새 실적) 기록 대화상자
+- 화면 아래 프로토타입 도구(백엔드 상태·가상 데이터 처음으로)는 시연 모드(`REGISTRY_DEMO`≠0)일 때만 보입니다
 
 ### 실행 (터미널 2개)
 ```bash
-pip install -r requirements.txt
-python seed_demo.py                       # 시연용 DB (가상 업소 5곳). 실제 데이터는 화면의 [업소 정보 받기]
-REGISTRY_TODAY=2026-11-29 REGISTRY_SYNC_FILE=tests/sample_registry.json uvicorn api:app --port 8000
+python tab2_demo.py && REGISTRY_TODAY=2026-11-29 REGISTRY_HOLIDAYS_FILE=tests/holidays_demo.txt uvicorn api:app --port 8000
 ```
 ```bash
-cd frontend && npm install && npm run dev  # http://localhost:3000
+cd frontend && npm install && npm run dev   # http://localhost:3000
 ```
-- `REGISTRY_TODAY`: 오늘 날짜 고정(시연용, 빼면 실제 오늘). `REGISTRY_SYNC_FILE`: 공공 API 대신 저장된 응답으로 동기화(빼면 `.env`의 인증키로 공공 API 호출).
-- 백엔드 주소를 바꾸려면 `frontend/.env.local`에 `NEXT_PUBLIC_API_BASE=http://...`. 다른 주소에서 화면을 띄우면 백엔드에 `FRONTEND_ORIGIN`도 맞춥니다.
+- 백엔드 주소를 바꾸려면 `frontend/.env.local`에 `NEXT_PUBLIC_API_BASE=http://...`, 화면 주소가 다르면 백엔드에 `FRONTEND_ORIGIN`도 맞춥니다.
+- 실제 서류로 쓸 때는 아래 "실행 — 실제 서류"처럼 `REGISTRY_TODAY` 없이, `REGISTRY_DEMO=0`으로 켭니다.
 
-### API
+### 예전 화면 API (`/registry/...`, 공공 API 업소 기준)
 | 메서드·경로 | 용도 |
 |---|---|
 | `GET /registry/notices?kind=factory\|inspection&q=&stage=` | 하위 탭 목록(구간별) |

@@ -1,174 +1,146 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import Card from "@/components/ui/Card";
-import { getNotices, RegistryApiError, type Kind, type NoticesResponse } from "@/lib/api/registry";
-import { dot } from "@/lib/format";
-import { KIND_CYCLE, KIND_LABEL, T } from "@/lib/text/registry";
-import BannerCard from "./BannerCard";
+import { useRouter } from "next/navigation";
+import { api, type DueResponse, type Kind } from "@/lib/api/registry";
+import { dot, KIND } from "@/lib/text/registry";
+import { useApp } from "@/components/ui/AppProvider";
+import StageSection from "./StageSection";
 
-const KINDS: Kind[] = ["factory", "inspection"];
-const NEAREST = 1; // 1개월 이하 구간
+type Res = PromiseSettledResult<DueResponse>;
 const OPEN_KEY = "dl_home_expiry_open";
-
-type Result = { ok: true; data: NoticesResponse } | { ok: false; error: RegistryApiError };
-
-function readOpen(): boolean {
+const readOpen = () => {
   try {
     return localStorage.getItem(OPEN_KEY) !== "0";
   } catch {
     return true;
   }
-}
+};
 
-export default function ExpiryBanner({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [res, setRes] = useState<Record<Kind, Result> | null>(null);
+/** 홈 — ExpiryBanner: 탭 2와 같은 리스트, 1개월 이하 구간만. 해외제조업소 · 정밀검사 두 열 */
+export default function ExpiryBanner() {
+  const { shipper, setCriteria, reloadKey } = useApp();
+  const router = useRouter();
+  const [res, setRes] = useState<{ factory: Res; record: Res } | null>(null);
   const [open, setOpen] = useState(true);
+  const go = (q: Record<string, string>) => router.push(`/registry/?${new URLSearchParams(q)}`);
 
   const load = useCallback(async () => {
     setRes(null);
-    const settled = await Promise.allSettled(KINDS.map((k) => getNotices(k, { stage: NEAREST })));
-    const out = {} as Record<Kind, Result>;
-    settled.forEach((s, i) => {
-      out[KINDS[i]] =
-        s.status === "fulfilled"
-          ? { ok: true, data: s.value }
-          : {
-              ok: false,
-              error:
-                s.reason instanceof RegistryApiError ? s.reason : new RegistryApiError("unknown", String(s.reason), 0),
-            };
-    });
-    setRes(out);
-  }, []);
+    const [f, r] = await Promise.allSettled([
+      api.getDue("factory", { shipper, within: "1m" }),
+      api.getDue("record", { shipper, within: "1m" }),
+    ]);
+    if (f.status === "fulfilled") setCriteria("factory", f.value.criteria, f.value.today);
+    if (r.status === "fulfilled") setCriteria("record", r.value.criteria, r.value.today);
+    setRes({ factory: f, record: r });
+  }, [shipper, setCriteria]);
 
-  useEffect(() => {
-    setOpen(readOpen());
-  }, []);
+  useEffect(() => setOpen(readOpen()), []);
   useEffect(() => {
     void load();
-  }, [load, refreshKey]);
+  }, [load, reloadKey]);
 
   function toggle() {
-    setOpen((v) => {
-      try {
-        localStorage.setItem(OPEN_KEY, v ? "0" : "1");
-      } catch {
-        /* 무시 */
-      }
-      return !v;
-    });
+    const v = !open;
+    setOpen(v);
+    try {
+      localStorage.setItem(OPEN_KEY, v ? "1" : "0");
+    } catch {
+      /* 저장 못 해도 동작 */
+    }
   }
 
   if (!res) {
     return (
-      <Card className="banner" aria-busy="true">
-        <div className="skeleton" style={{ height: 22, width: "60%" }} />
-        <div className="banner-cols">
-          <div className="skeleton" style={{ height: 120 }} />
-          <div className="skeleton" style={{ height: 120 }} />
+      <section className="banner" id="banner" aria-label="만료 알림">
+        <div className="alert-line">
+          <div className="skel" style={{ width: 340, maxWidth: "60%" }} />
         </div>
-      </Card>
-    );
-  }
-
-  const okList = KINDS.filter((k) => res[k].ok);
-  if (okList.length === 0) {
-    const e = (res.factory as { error: RegistryApiError }).error;
-    return (
-      <Card className="banner">
-        <div className="error-box" role="alert" style={{ margin: 0 }}>
-          <div>
-            <strong>{e.code === "not_configured" ? T.notConfigured : "만료 정보를 불러오지 못함"}</strong>
-            <div className="small">{e.message}</div>
-          </div>
-          <button type="button" className="btn btn-sm" onClick={() => void load()}>
-            {T.retry}
-          </button>
+        <div className="hcols">
+          <div className="skel" style={{ height: 160 }} />
+          <div className="skel" style={{ height: 160 }} />
         </div>
-      </Card>
+      </section>
     );
   }
-
-  const data = (k: Kind) => (res[k].ok ? (res[k] as { data: NoticesResponse }).data : null);
-  const first = data(okList[0])!;
-  if (first.synced_at === null) {
+  const { factory: f, record: r } = res;
+  const ok = (x: Res): x is PromiseFulfilledResult<DueResponse> => x.status === "fulfilled";
+  if (!ok(f) && !ok(r)) {
     return (
-      <Card className="banner">
-        <span className="muted">
-          {T.noSync} — <Link href="/registry/">탭 2에서 {T.syncFirst}</Link>
-        </span>
-      </Card>
+      <section className="banner" id="banner" aria-label="만료 알림">
+        <div className="alert-line">
+          <span className="msg hot">만료 정보를 불러오지 못함</span>
+          <button className="btn sm" onClick={() => void load()}>다시 시도</button>
+        </div>
+      </section>
     );
   }
-
-  const count = (k: Kind) => data(k)?.stages[0]?.count ?? 0;
-  const a = count("factory");
-  const b = count("inspection");
-  const n = a + b;
-  const partial = okList.length < KINDS.length;
-  const target: Kind = b > a ? "inspection" : "factory";
-
-  return (
-    <Card className="banner" aria-label="만료 알림">
-      <div className="banner-alert">
-        {n > 0 ? (
-          <Link className="msg" href={`/registry/?tab=${target}`}>
-            🔔 가장 급하게 업데이트할 항목 {n}건 남음 — 해외제조업소 {a} · 정밀검사 {b}
-            {partial && " (일부만 표시)"}
-          </Link>
-        ) : (
-          <span className="msg calm">
-            1개월 안에 업데이트할 해외제조업소·정밀검사 없음{partial && " (일부만 표시)"}
+  const got = [f, r].filter(ok).map((x) => x.value);
+  const today = got[0].today;
+  if (got.length === 2 && got.every((d) => d.total === 0)) {
+    return (
+      <section className="banner" id="banner" aria-label="만료 알림">
+        <div className="alert-line">
+          <span className="msg" style={{ fontWeight: 600 }}>
+            등록된 해외제조업소·실적이 없습니다 —{" "}
+            <button className="linkbtn" onClick={() => router.push("/registry/")}>탭 2에서 서류 올리기</button>
           </span>
-        )}
+        </div>
+      </section>
+    );
+  }
+  const a = ok(f) ? f.value.items.length : 0;
+  const b = ok(r) ? r.value.items.length : 0;
+  const n = a + b;
+  const partial = !ok(f) || !ok(r);
+  if (n === 0 && !partial) {
+    return (
+      <section className="banner" id="banner" aria-label="만료 알림">
+        <div className="alert-line">
+          <span className="msg" style={{ fontWeight: 600 }}>1개월 안에 업데이트할 해외제조업소·정밀검사 없음</span>
+          <span className="meta">기준일 {dot(today)}</span>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="banner" id="banner" aria-label="만료 알림">
+      <div className="alert-line">
+        <button className="msg hot" id="bMsg" onClick={() => go({ tab: b > a ? "record" : "factory" })}>
+          🔔 가장 급하게 업데이트할 항목 {n}건 남음 — 해외제조업소 {a} · 정밀검사 {b}
+          {partial ? " (일부만 표시)" : ""}
+        </button>
         <span className="meta">
-          <span className="muted small">마감 1개월 이내 · 기준일 {dot(first.today)}</span>
-          {n > 0 && (
-            <button type="button" className="btn btn-sm" onClick={toggle} aria-expanded={open}>
-              {open ? "접기 ▴" : "펼치기 ▾"}
-            </button>
-          )}
+          마감 1개월 이내 · 기준일 {dot(today)}{" "}
+          <button className="btn sm" id="bToggle" aria-expanded={open} title={open ? "접기" : "펼치기"} onClick={toggle}>
+            {open ? "▾ 접기" : "▸ 펼치기"}
+          </button>
         </span>
       </div>
-
-      {n > 0 && open && (
-        <div className="banner-cols">
-          {KINDS.map((k) => {
-            const r = res[k];
+      {open && (
+        <div className="hcols">
+          {(["factory", "record"] as Kind[]).map((k) => {
+            const x = k === "factory" ? f : r;
             return (
-              <section className="bcol" key={k} aria-label={`${KIND_LABEL[k]} 1개월 이하`}>
-                <div className="bcol-head">
-                  <h3>
-                    {KIND_LABEL[k]} ({KIND_CYCLE[k]}) — 1개월 이하
-                  </h3>
-                  <strong className="num">{r.ok ? `${count(k)}건` : ""}</strong>
+              <div className={`hcol k-${k}`} key={k}>
+                <div className="hcol-title">
+                  <h3>{KIND[k].tab}</h3>
+                  <button className="linkbtn" onClick={() => go({ tab: k })}>탭 2에서 보기 →</button>
                 </div>
-                <div className="bcol-list">
-                  {!r.ok ? (
-                    <div className="small">
-                      불러오지 못함{" "}
-                      <button type="button" className="btn btn-sm" onClick={() => void load()}>
-                        {T.retry}
-                      </button>
-                    </div>
-                  ) : count(k) === 0 ? (
-                    <div className="muted small">1개월 안 마감 없음</div>
-                  ) : (
-                    r.data.stages[0].rows.map((row) => <BannerCard key={row.code} kind={k} row={row} />)
-                  )}
-                </div>
-                <div className="bcol-foot">
-                  <Link className="small" href={`/registry/?tab=${k}`}>
-                    탭 2 {KIND_LABEL[k]} →
-                  </Link>
-                </div>
-              </section>
+                {ok(x) ? (
+                  <StageSection sec={x.value.sections[0]} emptyText="1개월 안 마감 없음"
+                    onOpen={(it) => go({ tab: it.kind, code: it.id })} />
+                ) : (
+                  <div className="notice err">
+                    불러오지 못함 <button className="btn sm" onClick={() => void load()}>다시 시도</button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
       )}
-    </Card>
+    </section>
   );
 }
